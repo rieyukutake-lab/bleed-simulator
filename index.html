@@ -923,19 +923,6 @@
         }, 1800);
       }
 
-      function setText(id, value) {
-        const node = el(id);
-        if (node) node.textContent = String(value);
-      }
-      function setInputValue(id, value) {
-        const node = el(id);
-        if (node) node.value = value;
-      }
-      function setChecked(id, checked) {
-        const node = el(id);
-        if (node) node.checked = Boolean(checked);
-      }
-
       const COOKIE_KEY_MAP = [
         ['t', 'text'], ['ff', 'fontFamily'], ['fs', 'fontSize'], ['fw', 'fontWeight'],
         ['tce', 'textColorEnabled'], ['tc', 'textColor'], ['to', 'textOpacity'], ['sc', 'shadowColor'],
@@ -958,7 +945,8 @@
       let loadedLegacyOffsets = false;
 
       function updateCookieStatus(label) {
-        setText('cookie-status-badge', label);
+        const badge = el('cookie-status-badge');
+        if (badge) badge.textContent = label;
       }
 
       function getNowTimeLabel() {
@@ -1064,12 +1052,6 @@
               }
             }
           });
-          if (!['left', 'center', 'right', 'justify'].includes(state.textAlign)) {
-            state.textAlign = defaultState.textAlign;
-          }
-          if (!['cover', 'contain', 'repeat'].includes(state.bgImageFit)) {
-            state.bgImageFit = defaultState.bgImageFit;
-          }
           if (!Object.prototype.hasOwnProperty.call(parsed, 'oxp') && (state.offsetX !== 0 || state.offsetY !== 0)) {
             loadedLegacyOffsets = true;
           }
@@ -1173,17 +1155,18 @@
       }
 
       async function loadGoogleFont(rawInput, { selectAfterLoad = true, silent = false } = {}) {
+        const statusEl = el('gfont-status');
         const parsed = parseGoogleFontInput(rawInput);
         if (!parsed || parsed.families.length === 0) {
           if (!silent) {
             showToast('Googleフォント名またはURLを入力してください');
-            setText('gfont-status', '未入力');
+            if (statusEl) statusEl.textContent = '未入力';
           }
           return;
         }
 
         const primaryName = parsed.families[0];
-        if (!silent) setText('gfont-status', `読込中: ${primaryName}...`);
+        if (statusEl && !silent) statusEl.textContent = `読込中: ${primaryName}...`;
 
         try {
           let loadedUrl = '';
@@ -1214,17 +1197,17 @@
 
           if (selectAfterLoad) {
             state.fontFamily = selectedCssValue;
-            setInputValue('font-family', selectedCssValue);
+            el('font-family').value = selectedCssValue;
             render();
           } else {
             render({ skipSave: true });
           }
 
-          setText('gfont-status', `読込済: ${primaryName}`);
+          if (statusEl) statusEl.textContent = `読込済: ${primaryName}`;
           if (!silent) showToast(`Googleフォント「${primaryName}」を読み込みました`);
         } catch (err) {
           console.warn('Google Font load error:', err);
-          setText('gfont-status', '読込失敗: 名前を確認');
+          if (statusEl) statusEl.textContent = '読込失敗: 名前を確認';
           if (!silent) showToast(`「${primaryName}」を読み込めませんでした（英語表記を確認してください）`);
         }
       }
@@ -1307,13 +1290,17 @@
         const metrics = applyCanvasDimensions();
         const scalePct = Math.round(getEffectiveScale(metrics.width) * 100);
 
-        setText('header-window-size', `Window: ${winW} × ${winH} px`);
-        setText(
-          'stage-size-badge',
-          metrics.isAspectLocked
-            ? `Window: ${winW} × ${winH} px | 画像枠: ${metrics.width} × ${metrics.height} px (${scalePct}%)`
-            : `Window: ${winW} × ${winH} px | 枠: ${metrics.stageW} × ${metrics.stageH} px (${scalePct}%)`
-        );
+        const headerBadge = el('header-window-size');
+        if (headerBadge) headerBadge.textContent = `Window: ${winW} × ${winH} px`;
+
+        const stageBadge = el('stage-size-badge');
+        if (stageBadge) {
+          if (metrics.isAspectLocked) {
+            stageBadge.textContent = `Window: ${winW} × ${winH} px | 画像枠: ${metrics.width} × ${metrics.height} px (${scalePct}%)`;
+          } else {
+            stageBadge.textContent = `Window: ${winW} × ${winH} px | 枠: ${metrics.stageW} × ${metrics.stageH} px (${scalePct}%)`;
+          }
+        }
       }
 
       function updateSvgFilterNodes(scaleFactor = 1) {
@@ -1383,62 +1370,60 @@
 
       function syncInputsFromState() {
         applyThemeMode(state.themeMode);
-        setInputValue('quick-text-input', state.text);
+        el('quick-text-input').value = state.text;
 
         const fontSelect = el('font-family');
-        if (fontSelect) {
-          const hasOption = Array.from(fontSelect.options).some((opt) => opt.value === state.fontFamily);
-          if (!hasOption && state.fontFamily) {
-            const familyName = state.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
-            if (familyName) state.fontFamily = ensureFontOptionInSelect(familyName);
-          }
-          fontSelect.value = state.fontFamily;
+        const hasOption = Array.from(fontSelect.options).some((opt) => opt.value === state.fontFamily);
+        if (!hasOption && state.fontFamily) {
+          const familyName = state.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+          if (familyName) state.fontFamily = ensureFontOptionInSelect(familyName);
         }
+        fontSelect.value = state.fontFamily;
 
-        setInputValue('font-size', state.fontSize);
-        setInputValue('font-weight', state.fontWeight);
-        setChecked('text-color-enabled', state.textColorEnabled);
-        setInputValue('text-color', state.textColor);
-        setInputValue('text-opacity', state.textOpacity);
-        setInputValue('shadow-color', state.shadowColor);
-        setChecked('bg-enabled', state.bgEnabled);
-        setInputValue('bg-color', state.bgColor);
-        setInputValue('bg-opacity', state.bgOpacity);
-        setInputValue('bg-dim', state.bgDim);
-        setInputValue('bg-image-fit', state.bgImageFit);
-        setChecked('bg-responsive-aspect', state.bgResponsiveAspect);
-        setInputValue('bg-image-opacity', state.bgImageOpacity);
-        setInputValue('bg-image-blur', state.bgImageBlur);
-        setChecked('bleed-enabled', state.bleedEnabled);
-        setInputValue('bleed-blur', state.bleedBlur);
-        setInputValue('bleed-opacity', state.bleedOpacity);
-        setChecked('blur-enabled', state.blurEnabled);
-        setInputValue('blur-amount', state.blurAmount);
-        setChecked('ink-enabled', state.inkEnabled);
-        setInputValue('ink-scale', state.inkScale);
-        setInputValue('ink-freq', state.inkFreq);
-        setChecked('gooey-enabled', state.gooeyEnabled);
-        setInputValue('gooey-blur', state.gooeyBlur);
-        setInputValue('gooey-contrast', state.gooeyContrast);
-        setChecked('drop-enabled', state.dropEnabled);
-        setInputValue('drop-x', state.dropX);
-        setInputValue('drop-y', state.dropY);
-        setInputValue('drop-blur', state.dropBlur);
-        setInputValue('drop-opacity', state.dropOpacity);
-        setChecked('glow-enabled', state.glowEnabled);
-        setInputValue('glow-color', state.glowColor);
-        setInputValue('glow-blur', state.glowBlur);
-        setInputValue('letter-spacing', state.letterSpacing);
-        setInputValue('line-height', state.lineHeight);
-        setChecked('font-italic', state.italic);
-        setChecked('text-underline', state.underline);
-        setChecked('vertical-mode', state.verticalMode);
-        setChecked('responsive-clamp', state.responsiveClamp);
-        setChecked('keep-linebreaks', state.keepLinebreaks);
+        el('font-size').value = state.fontSize;
+        el('font-weight').value = state.fontWeight;
+        el('text-color-enabled').checked = state.textColorEnabled;
+        el('text-color').value = state.textColor;
+        el('text-opacity').value = state.textOpacity;
+        el('shadow-color').value = state.shadowColor;
+        el('bg-enabled').checked = state.bgEnabled;
+        el('bg-color').value = state.bgColor;
+        el('bg-opacity').value = state.bgOpacity;
+        el('bg-dim').value = state.bgDim;
+        el('bg-image-fit').value = state.bgImageFit;
+        el('bg-responsive-aspect').checked = state.bgResponsiveAspect;
+        el('bg-image-opacity').value = state.bgImageOpacity;
+        el('bg-image-blur').value = state.bgImageBlur;
+        el('bleed-enabled').checked = state.bleedEnabled;
+        el('bleed-blur').value = state.bleedBlur;
+        el('bleed-opacity').value = state.bleedOpacity;
+        el('blur-enabled').checked = state.blurEnabled;
+        el('blur-amount').value = state.blurAmount;
+        el('ink-enabled').checked = state.inkEnabled;
+        el('ink-scale').value = state.inkScale;
+        el('ink-freq').value = state.inkFreq;
+        el('gooey-enabled').checked = state.gooeyEnabled;
+        el('gooey-blur').value = state.gooeyBlur;
+        el('gooey-contrast').value = state.gooeyContrast;
+        el('drop-enabled').checked = state.dropEnabled;
+        el('drop-x').value = state.dropX;
+        el('drop-y').value = state.dropY;
+        el('drop-blur').value = state.dropBlur;
+        el('drop-opacity').value = state.dropOpacity;
+        el('glow-enabled').checked = state.glowEnabled;
+        el('glow-color').value = state.glowColor;
+        el('glow-blur').value = state.glowBlur;
+        el('letter-spacing').value = state.letterSpacing;
+        el('line-height').value = state.lineHeight;
+        el('font-italic').checked = state.italic;
+        el('text-underline').checked = state.underline;
+        el('vertical-mode').checked = state.verticalMode;
+        el('responsive-clamp').checked = state.responsiveClamp;
+        el('keep-linebreaks').checked = state.keepLinebreaks;
         const { renderedX, renderedY } = getEffectiveOffsets();
-        setInputValue('offset-x', renderedX);
-        setInputValue('offset-y', renderedY);
-        setChecked('export-use-stage', state.exportUseStageLayout);
+        el('offset-x').value = renderedX;
+        el('offset-y').value = renderedY;
+        el('export-use-stage').checked = state.exportUseStageLayout;
 
         document.querySelectorAll('.align-btn').forEach((b) => {
           const active = b.dataset.align === state.textAlign;
@@ -1471,116 +1456,104 @@
         const preview = el('preview-text');
         const imgBadge = el('bg-image-status-badge');
 
-        if (bgColorLayer) {
-          bgColorLayer.style.backgroundColor = state.bgEnabled
-            ? hexToRgba(state.bgColor, state.bgOpacity)
-            : 'transparent';
-        }
+        bgColorLayer.style.backgroundColor = state.bgEnabled
+          ? hexToRgba(state.bgColor, state.bgOpacity)
+          : 'transparent';
 
         if (state.bgImageDataUrl) {
-          bgImg?.classList.remove('hidden');
-          if (bgImg) {
-            bgImg.style.backgroundImage = `url("${state.bgImageDataUrl}")`;
-            bgImg.style.opacity = String(state.bgImageOpacity);
-            bgImg.style.filter = state.bgImageBlur > 0
-              ? `blur(${(state.bgImageBlur * (state.responsiveClamp ? scaleFactor : 1)).toFixed(1)}px)`
-              : 'none';
-            if (state.bgImageFit === 'repeat') {
-              const tilePx = Math.max(40, Math.round(240 * (state.responsiveClamp ? scaleFactor : 1)));
-              bgImg.style.backgroundSize = `${tilePx}px ${tilePx}px`;
-              bgImg.style.backgroundRepeat = 'repeat';
-            } else if (metrics.isAspectLocked) {
-              bgImg.style.backgroundSize = '100% 100%';
-              bgImg.style.backgroundRepeat = 'no-repeat';
-            } else {
-              bgImg.style.backgroundSize = state.bgImageFit;
-              bgImg.style.backgroundRepeat = 'no-repeat';
-            }
+          bgImg.classList.remove('hidden');
+          bgImg.style.backgroundImage = `url("${state.bgImageDataUrl}")`;
+          bgImg.style.opacity = String(state.bgImageOpacity);
+          bgImg.style.filter = state.bgImageBlur > 0
+            ? `blur(${(state.bgImageBlur * (state.responsiveClamp ? scaleFactor : 1)).toFixed(1)}px)`
+            : 'none';
+          if (state.bgImageFit === 'repeat') {
+            const tilePx = Math.max(40, Math.round(240 * (state.responsiveClamp ? scaleFactor : 1)));
+            bgImg.style.backgroundSize = `${tilePx}px ${tilePx}px`;
+            bgImg.style.backgroundRepeat = 'repeat';
+          } else if (metrics.isAspectLocked) {
+            bgImg.style.backgroundSize = '100% 100%';
+            bgImg.style.backgroundRepeat = 'no-repeat';
+          } else {
+            bgImg.style.backgroundSize = state.bgImageFit;
+            bgImg.style.backgroundRepeat = 'no-repeat';
           }
-          imgBadge?.classList.remove('hidden');
-          imgBadge?.classList.add('flex');
-          setText('bg-image-alpha-chip', `α ${state.bgImageOpacity.toFixed(2)}`);
+          imgBadge.classList.remove('hidden');
+          imgBadge.classList.add('flex');
+          el('bg-image-alpha-chip').textContent = `α ${state.bgImageOpacity.toFixed(2)}`;
           const dimText = state.bgNaturalWidth > 0 ? ` (${state.bgNaturalWidth}×${state.bgNaturalHeight})` : '';
-          setText('bg-image-name', `${state.bgImageName || '読み込み済み'}${dimText}`);
+          el('bg-image-name').textContent = `${state.bgImageName || '読み込み済み'}${dimText}`;
         } else {
-          bgImg?.classList.add('hidden');
-          if (bgImg) bgImg.style.backgroundImage = '';
-          imgBadge?.classList.add('hidden');
-          imgBadge?.classList.remove('flex');
-          setText('bg-image-name', '未選択（プレビューへD&D可）');
+          bgImg.classList.add('hidden');
+          bgImg.style.backgroundImage = '';
+          imgBadge.classList.add('hidden');
+          imgBadge.classList.remove('flex');
+          el('bg-image-name').textContent = '未選択（プレビューへD&D可）';
         }
 
-        if (bgDim) {
-          if (state.bgDim > 0) {
-            bgDim.classList.remove('hidden');
-            bgDim.style.backgroundColor = `rgba(2, 6, 23, ${state.bgDim})`;
-          } else {
-            bgDim.classList.add('hidden');
-            bgDim.style.backgroundColor = 'transparent';
-          }
+        if (state.bgDim > 0) {
+          bgDim.classList.remove('hidden');
+          bgDim.style.backgroundColor = `rgba(2, 6, 23, ${state.bgDim})`;
+        } else {
+          bgDim.classList.add('hidden');
+          bgDim.style.backgroundColor = 'transparent';
         }
 
         const { renderedX, renderedY } = getEffectiveOffsets(metrics.width, metrics.height);
-        if (wrapper) {
-          wrapper.style.filter = styles.wrapperFilter;
-          wrapper.style.transform = `translate(${renderedX}px, ${renderedY}px)`;
-        }
+        wrapper.style.filter = styles.wrapperFilter;
+        wrapper.style.transform = `translate(${renderedX}px, ${renderedY}px)`;
 
-        if (preview) {
-          preview.textContent = state.text;
-          preview.style.fontFamily = state.fontFamily;
-          preview.style.fontWeight = String(state.fontWeight);
-          preview.style.fontSize = styles.fontSizeCss;
-          preview.style.letterSpacing = `${state.letterSpacing}em`;
-          preview.style.lineHeight = String(state.lineHeight);
-          preview.style.textAlign = state.textAlign;
-          preview.style.fontStyle = state.italic ? 'italic' : 'normal';
-          preview.style.textDecoration = state.underline ? 'underline' : 'none';
-          preview.style.writingMode = state.verticalMode ? 'vertical-rl' : 'horizontal-tb';
-          preview.style.whiteSpace = state.keepLinebreaks ? 'pre' : 'pre-wrap';
-          preview.style.color = state.textColorEnabled ? hexToRgba(state.textColor, state.textOpacity) : 'transparent';
-          preview.style.textShadow = styles.textShadow;
-          preview.style.filter = styles.textFilter;
-        }
+        preview.textContent = state.text;
+        preview.style.fontFamily = state.fontFamily;
+        preview.style.fontWeight = String(state.fontWeight);
+        preview.style.fontSize = styles.fontSizeCss;
+        preview.style.letterSpacing = `${state.letterSpacing}em`;
+        preview.style.lineHeight = String(state.lineHeight);
+        preview.style.textAlign = state.textAlign;
+        preview.style.fontStyle = state.italic ? 'italic' : 'normal';
+        preview.style.textDecoration = state.underline ? 'underline' : 'none';
+        preview.style.writingMode = state.verticalMode ? 'vertical-rl' : 'horizontal-tb';
+        preview.style.whiteSpace = state.keepLinebreaks ? 'pre' : 'pre-wrap';
+        preview.style.color = state.textColorEnabled ? hexToRgba(state.textColor, state.textOpacity) : 'transparent';
+        preview.style.textShadow = styles.textShadow;
+        preview.style.filter = styles.textFilter;
 
-        const offsetXInput = el('offset-x');
-        const offsetYInput = el('offset-y');
-        if (offsetXInput && document.activeElement !== offsetXInput) offsetXInput.value = String(renderedX);
-        if (offsetYInput && document.activeElement !== offsetYInput) offsetYInput.value = String(renderedY);
+        if (document.activeElement !== el('offset-x')) el('offset-x').value = renderedX;
+        if (document.activeElement !== el('offset-y')) el('offset-y').value = renderedY;
 
-        setText('text-color-hex', state.textColor);
+        el('text-color-hex').textContent = state.textColor;
         const isScaled = state.responsiveClamp && Math.abs(scaleFactor - 1) >= 0.015;
-        setText('font-size-val', isScaled
+        el('font-size-val').textContent = isScaled
           ? `${state.fontSize}px (実表示 ${Math.round(styles.effectiveFontPx)}px)`
-          : `${state.fontSize}px`);
-        setText('text-opacity-val', state.textOpacity.toFixed(2));
-        setText('font-weight-val', String(state.fontWeight));
-        setText('bg-opacity-val', state.bgOpacity.toFixed(2));
-        setText('bg-dim-val', state.bgDim.toFixed(2));
-        setText('bg-image-opacity-val', state.bgImageOpacity.toFixed(2));
-        setText('bg-image-blur-val', `${state.bgImageBlur}px`);
-        setText('bleed-blur-val', `${state.bleedBlur.toFixed(1)}px`);
-        setText('bleed-opacity-val', state.bleedOpacity.toFixed(2));
-        setText('blur-amount-val', `${state.blurAmount.toFixed(1)}px`);
-        setText('ink-scale-val', String(state.inkScale));
-        setText('ink-freq-val', String(state.inkFreq));
-        setText('gooey-blur-val', state.gooeyBlur.toFixed(1));
-        setText('gooey-contrast-val', String(state.gooeyContrast));
-        setText('drop-x-val', `${state.dropX}px`);
-        setText('drop-y-val', `${state.dropY}px`);
-        setText('drop-blur-val', `${state.dropBlur}px`);
-        setText('drop-opacity-val', state.dropOpacity.toFixed(2));
-        setText('glow-blur-val', `${state.glowBlur}px`);
-        setText('letter-spacing-val', `${state.letterSpacing.toFixed(2)}em`);
-        setText('line-height-val', state.lineHeight.toFixed(2));
-        setText('offset-x-val', `${renderedX}px (${state.offsetXPct.toFixed(1)}%)`);
-        setText('offset-y-val', `${renderedY}px (${state.offsetYPct.toFixed(1)}%)`);
-        setText('base-width-val', `${Math.round(state.baseCanvasWidth)}px`);
-        setText('scale-ratio-val', `${Math.round(scaleFactor * 100)}%`);
+          : `${state.fontSize}px`;
+        el('text-opacity-val').textContent = state.textOpacity.toFixed(2);
+        el('font-weight-val').textContent = String(state.fontWeight);
+        el('bg-opacity-val').textContent = state.bgOpacity.toFixed(2);
+        el('bg-dim-val').textContent = state.bgDim.toFixed(2);
+        el('bg-image-opacity-val').textContent = state.bgImageOpacity.toFixed(2);
+        el('bg-image-blur-val').textContent = `${state.bgImageBlur}px`;
+        el('bleed-blur-val').textContent = `${state.bleedBlur.toFixed(1)}px`;
+        el('bleed-opacity-val').textContent = state.bleedOpacity.toFixed(2);
+        el('blur-amount-val').textContent = `${state.blurAmount.toFixed(1)}px`;
+        el('ink-scale-val').textContent = String(state.inkScale);
+        el('ink-freq-val').textContent = String(state.inkFreq);
+        el('gooey-blur-val').textContent = state.gooeyBlur.toFixed(1);
+        el('gooey-contrast-val').textContent = String(state.gooeyContrast);
+        el('drop-x-val').textContent = `${state.dropX}px`;
+        el('drop-y-val').textContent = `${state.dropY}px`;
+        el('drop-blur-val').textContent = `${state.dropBlur}px`;
+        el('drop-opacity-val').textContent = state.dropOpacity.toFixed(2);
+        el('glow-blur-val').textContent = `${state.glowBlur}px`;
+        el('letter-spacing-val').textContent = `${state.letterSpacing.toFixed(2)}em`;
+        el('line-height-val').textContent = state.lineHeight.toFixed(2);
+        el('offset-x-val').textContent = `${renderedX}px (${state.offsetXPct.toFixed(1)}%)`;
+        el('offset-y-val').textContent = `${renderedY}px (${state.offsetYPct.toFixed(1)}%)`;
+        el('base-width-val').textContent = `${Math.round(state.baseCanvasWidth)}px`;
+        el('scale-ratio-val').textContent = `${Math.round(scaleFactor * 100)}%`;
 
-        setText('stage-pos-badge', (renderedX === 0 && renderedY === 0)
+        el('stage-pos-badge').textContent = (renderedX === 0 && renderedY === 0)
           ? '位置: X 0px, Y 0px'
-          : `位置: X ${renderedX}px (${state.offsetXPct.toFixed(1)}%), Y ${renderedY}px (${state.offsetYPct.toFixed(1)}%)`);
+          : `位置: X ${renderedX}px (${state.offsetXPct.toFixed(1)}%), Y ${renderedY}px (${state.offsetYPct.toFixed(1)}%)`;
 
         updateViewportMetrics();
         if (!skipSave) scheduleAutoSave();
@@ -1683,8 +1656,8 @@
         }
 
         if (state.gooeyEnabled && state.gooeyBlur > 0) {
-          const gain = state.gooeyContrast;
-          const offset = (-0.44 * gain).toFixed(2);
+          const gain = Math.min(32, Math.max(8, state.gooeyContrast));
+          const offset = (-0.28 * gain).toFixed(2);
           filterPrimitives.push(
             `<feGaussianBlur in="${currentIn}" stdDeviation="${(state.gooeyBlur * s).toFixed(2)}" result="gooBlur"/>`,
             `<feColorMatrix in="gooBlur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${gain} ${offset}" result="gooed"/>`
@@ -1767,13 +1740,13 @@
           ? `<rect width="100%" height="100%" fill="#020617" fill-opacity="${state.bgDim}"/>`
           : '';
 
-        const fill = state.textColorEnabled ? state.textColor : 'none';
+        const fill = state.textColorEnabled ? hexToRgba(state.textColor, state.textOpacity) : 'none';
         const fontStyle = state.italic ? 'italic' : 'normal';
         const textDecoration = state.underline ? 'underline' : 'none';
         const letterSpacingPx = fontSize * state.letterSpacing;
         const textFilterAttr = filterPrimitives.length > 0 ? ' filter="url(#filter-combined)"' : '';
 
-        const content = `<text${textFilterAttr} fill="${fill}" fill-opacity="${state.textOpacity}" font-family="${escapeXml(state.fontFamily)}" font-size="${fontSize}" font-weight="${state.fontWeight}" font-style="${fontStyle}" text-decoration="${textDecoration}" text-anchor="${anchor}" letter-spacing="${letterSpacingPx.toFixed(2)}">${tspans}</text>`;
+        const content = `<text${textFilterAttr} fill="${fill}" font-family="${escapeXml(state.fontFamily)}" font-size="${fontSize}" font-weight="${state.fontWeight}" font-style="${fontStyle}" text-decoration="${textDecoration}" text-anchor="${anchor}" letter-spacing="${letterSpacingPx.toFixed(2)}">${tspans}</text>`;
 
         return {
           width,
@@ -1954,8 +1927,8 @@
       bindCheck('text-underline', 'underline');
       bindCheck('vertical-mode', 'verticalMode');
 
-      el('responsive-clamp')?.addEventListener('change', () => {
-        const nextChecked = Boolean(el('responsive-clamp')?.checked);
+      el('responsive-clamp').addEventListener('change', () => {
+        const nextChecked = el('responsive-clamp').checked;
         const { width: cw, height: ch } = getCurrentCanvasSize();
         if (nextChecked) {
           if (state.baseCanvasWidth <= 0 && cw > 0) state.baseCanvasWidth = cw;
@@ -1970,7 +1943,7 @@
         render();
       });
 
-      el('btn-set-base-width')?.addEventListener('click', () => {
+      el('btn-set-base-width').addEventListener('click', () => {
         const { width: cw } = getCurrentCanvasSize();
         if (cw > 0) {
           state.baseCanvasWidth = cw;
@@ -1981,14 +1954,14 @@
 
       bindCheck('keep-linebreaks', 'keepLinebreaks');
 
-      el('btn-load-gfont')?.addEventListener('click', () => {
-        loadGoogleFont(el('gfont-input')?.value, { selectAfterLoad: true, silent: false });
+      el('btn-load-gfont').addEventListener('click', () => {
+        loadGoogleFont(el('gfont-input').value, { selectAfterLoad: true, silent: false });
       });
 
-      el('gfont-input')?.addEventListener('keydown', (e) => {
+      el('gfont-input').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          loadGoogleFont(el('gfont-input')?.value, { selectAfterLoad: true, silent: false });
+          loadGoogleFont(el('gfont-input').value, { selectAfterLoad: true, silent: false });
         }
       });
 
@@ -1996,7 +1969,7 @@
         chip.addEventListener('click', () => {
           const fontName = chip.dataset.gfont;
           if (!fontName) return;
-          setInputValue('gfont-input', fontName);
+          el('gfont-input').value = fontName;
           loadGoogleFont(fontName, { selectAfterLoad: true, silent: false });
         });
       });
@@ -2028,35 +2001,33 @@
         reader.readAsDataURL(file);
       }
 
-      el('bg-image-file')?.addEventListener('change', (e) => {
+      el('bg-image-file').addEventListener('change', (e) => {
         const file = e.target.files && e.target.files[0];
         if (file) loadBackgroundImageFile(file);
       });
 
-      el('btn-clear-bg-image')?.addEventListener('click', () => {
+      el('btn-clear-bg-image').addEventListener('click', () => {
         state.bgImageDataUrl = '';
         state.bgImageName = '';
         state.bgNaturalWidth = 0;
         state.bgNaturalHeight = 0;
-        setInputValue('bg-image-file', '');
+        el('bg-image-file').value = '';
         render();
         showToast('背景画像を解除しました');
       });
 
       const previewStage = el('preview-stage');
-      if (previewStage) {
-        previewStage.addEventListener('dragover', (e) => {
-          e.preventDefault();
-          previewStage.classList.add('drag-over-stage');
-        });
-        previewStage.addEventListener('dragleave', () => previewStage.classList.remove('drag-over-stage'));
-        previewStage.addEventListener('drop', (e) => {
-          e.preventDefault();
-          previewStage.classList.remove('drag-over-stage');
-          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-          if (file) loadBackgroundImageFile(file);
-        });
-      }
+      previewStage.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        previewStage.classList.add('drag-over-stage');
+      });
+      previewStage.addEventListener('dragleave', () => previewStage.classList.remove('drag-over-stage'));
+      previewStage.addEventListener('drop', (e) => {
+        e.preventDefault();
+        previewStage.classList.remove('drag-over-stage');
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) loadBackgroundImageFile(file);
+      });
 
       const previewWrapper = el('preview-wrapper');
       const dragState = {
@@ -2068,7 +2039,7 @@
         startRenderedY: 0,
       };
 
-      previewWrapper?.addEventListener('pointerdown', (e) => {
+      previewWrapper.addEventListener('pointerdown', (e) => {
         if (e.button !== undefined && e.button !== 0) return;
         const { renderedX, renderedY } = getEffectiveOffsets();
         dragState.active = true;
@@ -2082,7 +2053,7 @@
         e.preventDefault();
       });
 
-      previewWrapper?.addEventListener('pointermove', (e) => {
+      previewWrapper.addEventListener('pointermove', (e) => {
         if (!dragState.active || e.pointerId !== dragState.pointerId) return;
         const dx = e.clientX - dragState.startClientX;
         const dy = e.clientY - dragState.startClientY;
@@ -2095,42 +2066,42 @@
         state.offsetY = nextY;
         if (cw > 0) state.offsetXPct = Number(((nextX / cw) * 100).toFixed(3));
         if (ch > 0) state.offsetYPct = Number(((nextY / ch) * 100).toFixed(3));
-        setInputValue('offset-x', nextX);
-        setInputValue('offset-y', nextY);
+        el('offset-x').value = nextX;
+        el('offset-y').value = nextY;
         render();
       });
 
       function endTextDrag(e) {
         if (!dragState.active) return;
         if (e && dragState.pointerId !== null && e.pointerId !== dragState.pointerId) return;
-        if (previewWrapper?.releasePointerCapture && dragState.pointerId !== null) {
+        if (previewWrapper.releasePointerCapture && dragState.pointerId !== null) {
           try { previewWrapper.releasePointerCapture(dragState.pointerId); } catch (_) {}
         }
         dragState.active = false;
         dragState.pointerId = null;
-        previewWrapper?.classList.remove('is-dragging');
+        previewWrapper.classList.remove('is-dragging');
       }
 
-      previewWrapper?.addEventListener('pointerup', endTextDrag);
-      previewWrapper?.addEventListener('pointercancel', endTextDrag);
+      previewWrapper.addEventListener('pointerup', endTextDrag);
+      previewWrapper.addEventListener('pointercancel', endTextDrag);
 
       function resetTextPosition() {
         state.offsetX = 0;
         state.offsetY = 0;
         state.offsetXPct = 0;
         state.offsetYPct = 0;
-        setInputValue('offset-x', 0);
-        setInputValue('offset-y', 0);
+        el('offset-x').value = 0;
+        el('offset-y').value = 0;
         render();
         showToast('文字の位置を中央に戻しました');
       }
 
-      el('btn-reset-pos-top')?.addEventListener('click', resetTextPosition);
-      el('btn-reset-pos-panel')?.addEventListener('click', resetTextPosition);
+      el('btn-reset-pos-top').addEventListener('click', resetTextPosition);
+      el('btn-reset-pos-panel').addEventListener('click', resetTextPosition);
 
-      el('btn-bg-white')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#ffffff'; syncInputsFromState(); render(); });
-      el('btn-bg-paper')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#f8f6f2'; syncInputsFromState(); render(); });
-      el('btn-bg-dark')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#0f172a'; syncInputsFromState(); render(); });
+      el('btn-bg-white').addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#ffffff'; syncInputsFromState(); render(); });
+      el('btn-bg-paper').addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#f8f6f2'; syncInputsFromState(); render(); });
+      el('btn-bg-dark').addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#0f172a'; syncInputsFromState(); render(); });
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -2150,11 +2121,13 @@
         const isDark = mode === 'dark';
         state.themeMode = isDark ? 'dark' : 'light';
         document.documentElement.classList.toggle('dark', isDark);
-        setText('theme-icon', isDark ? '☀️' : '🌙');
-        setText('theme-label', isDark ? 'ライト' : 'ナイト');
+        const icon = el('theme-icon');
+        const label = el('theme-label');
+        if (icon) icon.textContent = isDark ? '☀️' : '🌙';
+        if (label) label.textContent = isDark ? 'ライト' : 'ナイト';
       }
 
-      el('btn-toggle-theme')?.addEventListener('click', () => {
+      el('btn-toggle-theme').addEventListener('click', () => {
         applyThemeMode(state.themeMode === 'dark' ? 'light' : 'dark');
         scheduleAutoSave();
       });
@@ -2206,13 +2179,13 @@
         });
       });
 
-      el('btn-export-svg')?.addEventListener('click', () => {
+      el('btn-export-svg').addEventListener('click', () => {
         const { svg } = buildExportSvgString();
         downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'bleed-text-v01.svg');
         showToast('SVGを書き出しました');
       });
 
-      el('btn-export-png')?.addEventListener('click', () => {
+      el('btn-export-png').addEventListener('click', () => {
         const { svg, width, height } = buildExportSvgString();
         const scale = Math.max(2, Math.min(4, Math.ceil(1920 / Math.max(1, width))));
         const img = new Image();
@@ -2242,7 +2215,7 @@
       function setCodeModalOpen(open) {
         if (!codeModal) return;
         if (open) {
-          setText('code-output', buildCodeOutput());
+          el('code-output').textContent = buildCodeOutput();
           codeModal.classList.remove('hidden');
           codeModal.classList.add('flex');
         } else {
@@ -2251,14 +2224,14 @@
         }
       }
 
-      el('btn-open-code')?.addEventListener('click', () => setCodeModalOpen(true));
-      el('btn-close-modal')?.addEventListener('click', () => setCodeModalOpen(false));
-      codeModal?.addEventListener('click', (e) => {
+      el('btn-open-code').addEventListener('click', () => setCodeModalOpen(true));
+      el('btn-close-modal').addEventListener('click', () => setCodeModalOpen(false));
+      codeModal.addEventListener('click', (e) => {
         if (e.target === codeModal) setCodeModalOpen(false);
       });
 
-      el('btn-copy-code')?.addEventListener('click', () => {
-        const text = el('code-output')?.textContent || '';
+      el('btn-copy-code').addEventListener('click', () => {
+        const text = el('code-output').textContent;
         const textarea = document.createElement('textarea');
         textarea.value = text;
         textarea.setAttribute('readonly', '');
@@ -2270,9 +2243,9 @@
         try {
           const ok = document.execCommand('copy');
           if (ok) {
-            setText('btn-copy-code', 'コピー済!');
+            el('btn-copy-code').textContent = 'コピー済!';
             showToast('コードをコピーしました');
-            setTimeout(() => { setText('btn-copy-code', 'コピー'); }, 1200);
+            setTimeout(() => { el('btn-copy-code').textContent = 'コピー'; }, 1200);
           } else {
             showToast('コピーに失敗しました');
           }
@@ -2284,14 +2257,14 @@
         }
       });
 
-      el('btn-cookie-save')?.addEventListener('click', () => saveStateToCookie(true));
+      el('btn-cookie-save').addEventListener('click', () => saveStateToCookie(true));
 
-      el('btn-cookie-reset')?.addEventListener('click', () => {
+      el('btn-cookie-reset').addEventListener('click', () => {
         clearTimeout(autoSaveTimer);
         clearSavedCookie(COOKIE_NAME);
         document.querySelectorAll('#font-family option[data-custom-gfont="true"]').forEach((opt) => opt.remove());
-        setInputValue('gfont-input', '');
-        setText('gfont-status', 'フォント名 / URL対応');
+        el('gfont-input').value = '';
+        el('gfont-status').textContent = 'フォント名 / URL対応';
         Object.assign(state, defaultState, {
           bgImageDataUrl: '',
           bgImageName: '',
@@ -2299,7 +2272,7 @@
           bgNaturalHeight: 0,
           baseCanvasWidth: 0,
         });
-        setInputValue('bg-image-file', '');
+        el('bg-image-file').value = '';
         isAppInitialized = false;
         syncInputsFromState();
         render();
@@ -2315,7 +2288,7 @@
       }
 
       window.addEventListener('resize', handleViewportResize);
-      if (typeof ResizeObserver !== 'undefined' && previewStage) {
+      if (typeof ResizeObserver !== 'undefined') {
         const ro = new ResizeObserver(() => handleViewportResize());
         ro.observe(previewStage);
       }
