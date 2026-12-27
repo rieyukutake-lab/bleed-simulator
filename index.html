@@ -1,0 +1,2335 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>フォント滲み・エッジ丸みシミュレーター Ver.01</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <!-- Google Fonts: Inter, Noto Sans JP, Noto Serif JP, M PLUS Rounded 1c, Kaisei Opti, Yuji Syuku -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Kaisei+Opti:wght@400;700&family=M+PLUS+Rounded+1c:wght@400;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@400;700;900&family=Yuji+Syuku&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      font-weight: 400;
+    }
+    h1, h2, h3 {
+      font-weight: 500;
+    }
+
+    /* 背景OFF時の透過チェッカーボード */
+    .bg-checker {
+      background-image:
+        linear-gradient(45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(-45deg, #cbd5e1 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #cbd5e1 75%),
+        linear-gradient(-45deg, transparent 75%, #cbd5e1 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      background-color: #f1f5f9;
+    }
+    @media (prefers-color-scheme: dark) {
+      .bg-checker {
+        background-image:
+          linear-gradient(45deg, #334155 25%, transparent 25%),
+          linear-gradient(-45deg, #334155 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #334155 75%),
+          linear-gradient(-45deg, transparent 75%, #334155 75%);
+        background-color: #0f172a;
+      }
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.4); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.65); }
+
+    /* レスポンシブ比率維持用の内側キャンバス */
+    #preview-canvas {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #preview-canvas.is-aspect-locked {
+      box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.28);
+      outline: 1px solid rgba(148, 163, 184, 0.35);
+    }
+
+    /* 背景色・背景画像レイヤー */
+    #preview-bg-color {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      transition: background-color 0.15s ease;
+    }
+    #preview-bg-image {
+      position: absolute;
+      inset: 0;
+      background-position: center;
+      background-repeat: no-repeat;
+      pointer-events: none;
+      transition: opacity 0.15s ease, filter 0.15s ease;
+    }
+
+    /* ドラッグ＆ドロップ時のハイライト */
+    .drag-over-stage {
+      outline: 3px dashed #2563eb;
+      outline-offset: -8px;
+    }
+
+    /* テキスト要素のドラッグ移動用スタイル */
+    #preview-wrapper {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      border-radius: 0.75rem;
+      border: 1.5px dashed transparent;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+    #preview-wrapper:hover {
+      border-color: rgba(37, 99, 235, 0.45);
+      background-color: rgba(59, 130, 246, 0.04);
+    }
+    #preview-wrapper.is-dragging {
+      cursor: grabbing;
+      border-color: rgba(37, 99, 235, 0.85);
+      background-color: rgba(59, 130, 246, 0.08);
+    }
+
+    /* フォルダ型タブのスタイル */
+    .tab-btn {
+      position: relative;
+      border-top-left-radius: 0.75rem;
+      border-top-right-radius: 0.75rem;
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn-active {
+      z-index: 10;
+      margin-bottom: -1px;
+    }
+
+    /* ニューモーフィズム（ライト／ナイトモード対応） */
+    :root {
+      --neu-bg: #e6e9ef;
+      --neu-surface: #e8ebf0;
+      --neu-text: #1e293b;
+      --neu-muted: #64748b;
+      --neu-border: rgba(255, 255, 255, 0.34);
+      --neu-shadow-light: rgba(255, 255, 255, 0.78);
+      --neu-shadow-dark: rgba(163, 177, 198, 0.48);
+      --neu-accent: #eab308;
+      --neu-accent-text: #1e293b;
+    }
+    html.dark {
+      --neu-bg: #171c26;
+      --neu-surface: #1b212d;
+      --neu-text: #e2e8f0;
+      --neu-muted: #94a3b8;
+      --neu-border: rgba(255, 255, 255, 0.03);
+      --neu-shadow-light: rgba(46, 56, 77, 0.42);
+      --neu-shadow-dark: rgba(8, 11, 18, 0.68);
+      --neu-accent: #f59e0b;
+      --neu-accent-text: #0f172a;
+    }
+
+    .neu-app-bg {
+      background-color: var(--neu-bg);
+      color: var(--neu-text);
+      font-weight: 400;
+    }
+    .neu-panel {
+      background-color: var(--neu-surface);
+      border: 1px solid var(--neu-border);
+      box-shadow: 6px 6px 14px var(--neu-shadow-dark), -6px -6px 14px var(--neu-shadow-light);
+    }
+    .neu-inset {
+      background-color: var(--neu-surface);
+      border: 1px solid var(--neu-border);
+      box-shadow: inset 2px 2px 5px var(--neu-shadow-dark), inset -2px -2px 5px var(--neu-shadow-light);
+    }
+    .neu-btn {
+      background-color: var(--neu-surface);
+      color: var(--neu-text);
+      border: 1px solid var(--neu-border);
+      border-radius: 9999px;
+      font-weight: 400;
+      box-shadow: 3px 3px 8px var(--neu-shadow-dark), -3px -3px 8px var(--neu-shadow-light);
+      transition: transform 0.12s ease, box-shadow 0.12s ease, color 0.15s ease;
+    }
+    .neu-btn:hover {
+      box-shadow: 5px 5px 12px var(--neu-shadow-dark), -5px -5px 12px var(--neu-shadow-light);
+    }
+    .neu-btn:active {
+      transform: translateY(1px);
+      box-shadow: inset 1.5px 1.5px 4px var(--neu-shadow-dark), inset -1.5px -1.5px 4px var(--neu-shadow-light);
+    }
+    .neu-btn-accent {
+      background: linear-gradient(145deg, #facc15, #eab308);
+      color: var(--neu-accent-text);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 9999px;
+      font-weight: 500;
+      box-shadow: 3px 3px 10px var(--neu-shadow-dark), -2px -2px 8px var(--neu-shadow-light);
+    }
+    .neu-tab {
+      background-color: var(--neu-surface);
+      color: var(--neu-muted);
+      border: 1px solid var(--neu-border);
+      border-radius: 9999px;
+      font-weight: 400;
+      box-shadow: 2.5px 2.5px 6px var(--neu-shadow-dark), -2.5px -2.5px 6px var(--neu-shadow-light);
+    }
+    .neu-tab-active {
+      color: var(--neu-text);
+      font-weight: 500;
+      box-shadow: inset 2px 2px 4px var(--neu-shadow-dark), inset -2px -2px 4px var(--neu-shadow-light);
+    }
+    /* 見出しバナー：反転カラーでメリハリを強調 */
+    .neu-header-invert {
+      background-color: #334155;
+      color: #f8fafc;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    html.dark .neu-header-invert {
+      background-color: #e2e8f0;
+      color: #0f172a;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+    }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col neu-app-bg">
+  <!-- 隠しSVGフィルター定義（丸み・インク揺らぎ用） -->
+  <svg id="svg-defs-host" width="0" height="0" class="absolute pointer-events-none" aria-hidden="true">
+    <defs>
+      <!-- 丸み（Gooey / メタボール風） -->
+      <filter id="filter-gooey" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+        <feGaussianBlur id="gooey-blur-node" in="SourceGraphic" stdDeviation="2" result="blur" />
+        <feColorMatrix id="gooey-matrix-node" in="blur" mode="matrix"
+          values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9.68" result="goo" />
+      </filter>
+
+      <!-- インクの揺らぎ・滲み -->
+      <filter id="filter-ink" x="-25%" y="-25%" width="150%" height="150%">
+        <feTurbulence id="ink-turb-node" type="fractalNoise" baseFrequency="0.04" numOctaves="3" seed="7" result="noise" />
+        <feDisplacementMap id="ink-disp-node" in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- ヘッダー -->
+  <header class="shrink-0 min-h-14 px-3 sm:px-5 py-1.5 neu-panel flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="h-8 w-8 rounded-full neu-btn flex items-center justify-center font-medium shrink-0" title="フォント滲み・エッジ丸みシミュレーター Ver.01">滲</div>
+      <h1 class="text-sm sm:text-base font-medium truncate tracking-tight">フォント滲み・エッジ丸みシミュレーター <span class="text-xs opacity-70">Ver.01</span></h1>
+      <span id="header-window-size"
+        class="hidden xl:inline-flex items-center gap-1.5 ml-1 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium neu-inset shrink-0"
+        title="現在のブラウザWindowサイズ（幅 × 高さ）">
+        Window: -- × -- px
+      </span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- Cookie保存コントロール -->
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full neu-inset"
+        title="Cookieに設定を保存します（容量制限4KBのため背景画像以外の全設定を保存）">
+        <span id="cookie-status-badge" class="text-[10px] font-mono opacity-85 whitespace-nowrap"
+          title="Cookieまたは代替ストレージの保存状態">
+          未保存
+        </span>
+        <label class="flex items-center gap-1 text-[10px] font-normal cursor-pointer whitespace-nowrap"
+          title="スライダーや文字を変更した際に自動でCookieへ保存します">
+          <input id="cookie-autosave" type="checkbox" checked class="accent-amber-500 rounded" />
+          <span>自動</span>
+        </label>
+        <button id="btn-cookie-save" type="button"
+          class="px-2.5 py-0.5 rounded-full text-[10px] font-medium neu-btn-accent whitespace-nowrap"
+          title="現在の設定を今すぐCookieに保存します">
+          保存
+        </button>
+        <button id="btn-cookie-reset" type="button"
+          class="px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn whitespace-nowrap"
+          title="保存したCookieを削除して初期設定に戻します">
+          初期化
+        </button>
+      </div>
+
+      <button id="btn-toggle-theme" type="button"
+        class="px-3.5 py-1.5 rounded-full text-xs font-normal neu-btn flex items-center gap-1.5"
+        title="ライトモード / ナイトモードを切り替えます">
+        <span id="theme-icon">🌙</span>
+        <span id="theme-label">ナイト</span>
+      </button>
+      <button id="btn-export-png" type="button"
+        class="px-3.5 py-1.5 rounded-full text-xs font-normal neu-btn"
+        title="現在のプレビューをPNG画像（高解像度）で保存します">
+        PNG保存
+      </button>
+      <button id="btn-export-svg" type="button"
+        class="px-3.5 py-1.5 rounded-full text-xs font-normal neu-btn"
+        title="現在のプレビューをSVGベクター画像で保存します">
+        SVG保存
+      </button>
+      <button id="btn-open-code" type="button"
+        class="px-4 py-1.5 rounded-full text-xs font-medium neu-btn-accent"
+        title="再現用のCSSとSVGフィルターコードを表示・コピーします">
+        コード表示
+      </button>
+    </div>
+  </header>
+
+  <!-- メイン2カラム -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+    <!-- 左：プレビューエリア -->
+    <section id="preview-stage"
+      class="bg-checker flex-1 min-h-[250px] lg:min-h-0 relative flex items-center justify-center overflow-hidden"
+      title="画像ファイルをここにドラッグ＆ドロップすると背景画像として読み込めます">
+
+      <!-- 左上フローティングバー -->
+      <div class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex flex-wrap items-center gap-2 neu-panel backdrop-blur px-3 py-1.5 rounded-2xl text-[11px]">
+          <label class="flex items-center gap-1.5 cursor-pointer font-medium" title="背景色の表示・非表示を切り替えます（OFFで透過チェッカーボード表示）">
+            <input id="bg-enabled" type="checkbox" checked class="accent-amber-500 rounded" />
+            <span>背景色</span>
+          </label>
+          <button id="btn-bg-white" type="button" class="w-4 h-4 rounded-full border border-slate-300 bg-white hover:scale-110 transition" title="背景色を白 (#ffffff) に設定"></button>
+          <button id="btn-bg-paper" type="button" class="w-4 h-4 rounded-full border border-slate-300 bg-[#f8f6f2] hover:scale-110 transition" title="背景色を和紙 (#f8f6f2) に設定"></button>
+          <button id="btn-bg-dark" type="button" class="w-4 h-4 rounded-full border border-slate-600 bg-[#0f172a] hover:scale-110 transition" title="背景色をダーク (#0f172a) に設定"></button>
+          <span class="h-3.5 w-px bg-slate-400/40 mx-0.5"></span>
+          <span id="stage-size-badge" class="font-mono text-[11px]" title="ブラウザWindowサイズとプレビュー枠サイズ（基準幅に対する縮小率）">
+            Window: -- × -- px | 枠: -- × -- px
+          </span>
+          <span class="h-3.5 w-px bg-slate-400/40 mx-0.5"></span>
+          <span id="stage-pos-badge" class="font-mono text-[11px] font-normal" title="中央からの文字オフセット位置">
+            位置: X 0px, Y 0px
+          </span>
+          <button id="btn-reset-pos-top" type="button"
+            class="px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn"
+            title="文字の位置を中央 (0, 0) に戻します">
+            中央に戻す
+          </button>
+        </div>
+
+        <!-- 背景画像ステータスバッジ -->
+        <div id="bg-image-status-badge" class="hidden pointer-events-auto items-center gap-1.5 neu-btn-accent px-3 py-1 rounded-full text-[11px] font-medium"
+          title="背景画像が読み込まれています">
+          <span>背景画像読込中</span>
+          <span id="bg-image-alpha-chip" class="font-mono bg-black/10 px-1.5 py-0.5 rounded-full text-[10px]">α 0.80</span>
+        </div>
+      </div>
+
+      <!-- レスポンシブ追従キャンバス -->
+      <div id="preview-canvas" class="w-full h-full">
+        <div id="preview-bg-color" aria-hidden="true"></div>
+        <div id="preview-bg-image" class="hidden" aria-hidden="true"></div>
+        <div id="preview-bg-dim" class="hidden absolute inset-0 pointer-events-none" aria-hidden="true"></div>
+
+        <div id="preview-wrapper" class="relative z-10 max-w-full flex items-center justify-center p-4" title="ドラッグして文字の位置を移動できます">
+          <div id="preview-text" class="select-none transition-colors">文字の滲みと
+丸みを試す。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：コントロールパネル -->
+    <aside class="w-full lg:w-[410px] xl:w-[432px] shrink-0 neu-app-bg flex flex-col max-h-[56vh] lg:max-h-none overflow-hidden">
+      <div class="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-4">
+
+        <!-- 共通設定カード -->
+        <div class="rounded-3xl neu-panel overflow-hidden">
+          <div class="px-4 py-2.5 neu-header-invert flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+              <h2 class="text-xs font-medium tracking-wide">共通設定</h2>
+            </div>
+            <span class="text-[10px] opacity-80" title="テキスト・フォント・背景の基本設定">基本</span>
+          </div>
+
+          <div class="p-4 space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+              <div class="flex items-center gap-2">
+                <label class="flex items-center gap-1.5 text-[11px] font-medium cursor-pointer" title="文字の塗りつぶしを有効にします（OFFで滲み・影のみ表示）">
+                  <input id="text-color-enabled" type="checkbox" checked class="accent-amber-500 rounded" />
+                  <span>文字色</span>
+                </label>
+                <input id="text-color" type="color" value="#1e293b" class="w-7 h-7 rounded-lg cursor-pointer neu-inset p-0.5" title="文字の色を選択します" />
+                <span id="text-color-hex" class="font-mono text-[11px] opacity-75" title="現在の文字カラーコード">#1e293b</span>
+              </div>
+
+              <div class="space-y-1" title="基準サイズ（100%時）を調整します">
+                <div class="flex justify-between text-[11px] font-medium">
+                  <span>サイズ</span>
+                  <span id="font-size-val" class="font-mono opacity-80">64px</span>
+                </div>
+                <input id="font-size" type="range" min="18" max="160" step="1" value="64" class="w-full accent-amber-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1" title="文字の不透明度（0.05〜1.00）">
+                <div class="flex justify-between text-[11px] font-medium">
+                  <span>文字アルファ (不透明度)</span>
+                  <span id="text-opacity-val" class="font-mono opacity-80">1.00</span>
+                </div>
+                <input id="text-opacity" type="range" min="0.05" max="1" step="0.01" value="1" class="w-full accent-amber-500" />
+              </div>
+
+              <div class="space-y-1" title="フォントの太さ（400:標準〜900:極太）">
+                <div class="flex justify-between text-[11px] font-medium">
+                  <span>太さ</span>
+                  <span id="font-weight-val" class="font-mono opacity-80">700</span>
+                </div>
+                <input id="font-weight" type="range" min="400" max="900" step="100" value="700" class="w-full accent-amber-500" />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <textarea id="quick-text-input" rows="2" placeholder="テキストを入力（Enterで改行）"
+                title="プレビューに表示するテキストを入力します（Enterで改行）"
+                class="w-full rounded-2xl neu-inset px-3.5 py-2.5 text-sm font-medium focus:outline-none resize-y">文字の滲みと
+丸みを試す。</textarea>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select id="font-family"
+                title="使用するフォントを選択します"
+                class="flex-1 min-w-[140px] rounded-xl neu-inset px-3 py-1.5 text-xs font-medium focus:outline-none">
+                <option value="'Noto Sans JP', sans-serif">Noto Sans JP</option>
+                <option value="'Noto Serif JP', serif">Noto Serif JP</option>
+                <option value="'M PLUS Rounded 1c', sans-serif">M PLUS Rounded 1c</option>
+                <option value="'Kaisei Opti', serif">Kaisei Opti</option>
+                <option value="'Yuji Syuku', serif">Yuji Syuku</option>
+                <option value="'Inter', sans-serif">Inter</option>
+              </select>
+
+              <label class="flex items-center gap-1 text-[11px] font-medium cursor-pointer" title="滲み・ドロップシャドウの色">
+                <span>滲み色</span>
+                <input id="shadow-color" type="color" value="#1e293b" class="w-6 h-6 rounded-lg neu-inset p-0.5 cursor-pointer" />
+              </label>
+
+              <label class="flex items-center gap-1 text-[11px] font-medium cursor-pointer" title="プレビューの背景色">
+                <span>背景色</span>
+                <input id="bg-color" type="color" value="#f8f6f2" class="w-6 h-6 rounded-lg neu-inset p-0.5 cursor-pointer" />
+              </label>
+            </div>
+
+            <!-- Google Fonts 動的読み込み -->
+            <div class="rounded-2xl neu-inset p-3 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-medium" title="Google Fontsの英語フォント名またはURLから動的に読み込みます">Google Fonts を追加読み込み</span>
+                <span id="gfont-status" class="text-[10px] font-mono opacity-75 truncate max-w-[175px]" title="読み込み状況">フォント名 / URL対応</span>
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <input id="gfont-input" type="text"
+                  placeholder="例: Zen Maru Gothic または URL"
+                  title="フォント名（英語）またはGoogle FontsのURL・linkタグを貼り付け"
+                  class="flex-1 min-w-0 rounded-full neu-inset px-3.5 py-1.5 text-xs focus:outline-none" />
+                <button id="btn-load-gfont" type="button"
+                  title="入力したGoogleフォントを読み込んで適用します"
+                  class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium neu-btn-accent">
+                  読み込む
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span class="text-[10px] opacity-75 mr-0.5">人気候補:</span>
+                <button type="button" data-gfont="Zen Maru Gothic" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="丸みのある日本語ゴシック体を読み込みます">Zen Maru Gothic</button>
+                <button type="button" data-gfont="Shippori Mincho" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="上品な日本語明朝体を読み込みます">Shippori Mincho</button>
+                <button type="button" data-gfont="Klee One" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="手書き風の日本語フォントを読み込みます">Klee One</button>
+                <button type="button" data-gfont="Dela Gothic One" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="極太のディスプレイフォントを読み込みます">Dela Gothic One</button>
+                <button type="button" data-gfont="Reggae One" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="筆致感のある太字フォントを読み込みます">Reggae One</button>
+                <button type="button" data-gfont="DotGothic16" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="レトロなドット文字フォントを読み込みます">DotGothic16</button>
+                <button type="button" data-gfont="Hachi Maru Pop" class="gfont-chip-btn px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn" title="ポップな手書き丸文字を読み込みます">Hachi Maru Pop</button>
+              </div>
+            </div>
+
+            <!-- 背景画像・アルファ設定 -->
+            <div class="rounded-2xl neu-inset p-3 space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-medium" title="背景画像の読み込みと透過（アルファ）調整">背景画像・アルファ設定</span>
+                <span id="bg-image-name" class="text-[10px] opacity-75 truncate max-w-[180px]" title="読み込まれている背景画像ファイル名と解像度">未選択（プレビューへD&amp;D可）</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium neu-btn-accent cursor-pointer" title="ローカルから背景画像を選択します">
+                  <span>背景画像を読み込む</span>
+                  <input id="bg-image-file" type="file" accept="image/*" class="hidden" />
+                </label>
+                <button id="btn-clear-bg-image" type="button"
+                  title="読み込んだ背景画像を解除します"
+                  class="px-3 py-1.5 rounded-full text-[11px] font-normal neu-btn">
+                  画像解除
+                </button>
+                <select id="bg-image-fit"
+                  title="背景画像の配置方法を選択します"
+                  class="ml-auto rounded-full neu-inset px-3 py-1 text-[11px] font-normal">
+                  <option value="cover">全面 (cover)</option>
+                  <option value="contain">全体 (contain)</option>
+                  <option value="repeat">タイル (repeat)</option>
+                </select>
+              </div>
+
+              <label class="flex items-center gap-2 text-[11px] font-normal cursor-pointer neu-panel px-3 py-1.5 rounded-full"
+                title="ONにすると画像が切り抜かれず、ウィンドウ幅に合わせて縦横比を維持したまま拡大・縮小します">
+                <input id="bg-responsive-aspect" type="checkbox" checked class="accent-amber-500 rounded" />
+                <span>ウィンドウ幅に合わせて背景画像を比率維持で可変（切り抜き防止）</span>
+              </label>
+
+              <div class="grid grid-cols-2 gap-3 pt-0.5">
+                <div class="space-y-1" title="背景画像の不透明度（0.00で完全透過、1.00で不透明）">
+                  <div class="flex justify-between text-[11px] font-medium">
+                    <span>画像アルファ</span>
+                    <span id="bg-image-opacity-val" class="font-mono opacity-80">0.80</span>
+                  </div>
+                  <input id="bg-image-opacity" type="range" min="0" max="1" step="0.01" value="0.80" class="w-full accent-amber-500" />
+                </div>
+                <div class="space-y-1" title="背景画像に適用するぼかし量">
+                  <div class="flex justify-between text-[11px] font-medium">
+                    <span>画像ぼかし</span>
+                    <span id="bg-image-blur-val" class="font-mono opacity-80">0px</span>
+                  </div>
+                  <input id="bg-image-blur" type="range" min="0" max="24" step="1" value="0" class="w-full accent-amber-500" />
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 border-t border-slate-400/20 pt-2.5">
+                <div class="space-y-1" title="背景色の不透明度（0.00でチェッカーボードが透けます）">
+                  <div class="flex justify-between text-[11px] font-medium">
+                    <span>背景色アルファ</span>
+                    <span id="bg-opacity-val" class="font-mono opacity-80">1.00</span>
+                  </div>
+                  <input id="bg-opacity" type="range" min="0" max="1" step="0.01" value="1" class="w-full accent-amber-500" />
+                </div>
+                <div class="space-y-1" title="背景と文字の間に暗い半透明レイヤーを重ねて可読性を上げます">
+                  <div class="flex justify-between text-[11px] font-medium">
+                    <span>前景暗幕</span>
+                    <span id="bg-dim-val" class="font-mono opacity-80">0.00</span>
+                  </div>
+                  <input id="bg-dim" type="range" min="0" max="0.85" step="0.01" value="0" class="w-full accent-amber-500" />
+                </div>
+              </div>
+            </div>
+
+            <!-- プリセット4種 -->
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <span class="text-[11px] font-normal opacity-80 mr-1" title="よく使うエフェクトの組み合わせを一括適用します">プリセット:</span>
+              <button type="button" data-preset="ink" class="preset-btn px-3 py-1 rounded-full text-[11px] font-normal neu-btn" title="和紙・墨風の滲みと揺らぎを適用">墨にじみ</button>
+              <button type="button" data-preset="round" class="preset-btn px-3 py-1 rounded-full text-[11px] font-normal neu-btn" title="角を丸く膨らませた立体的なスタイルを適用">ぷっくり丸み</button>
+              <button type="button" data-preset="neon" class="preset-btn px-3 py-1 rounded-full text-[11px] font-normal neu-btn" title="暗い背景に映える発光スタイルを適用">ネオン発光</button>
+              <button type="button" data-preset="soft" class="preset-btn px-3 py-1 rounded-full text-[11px] font-normal neu-btn" title="ふんわりとした柔らかい滲みを適用">やわらか滲み</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- フォルダ型4タブ切替 -->
+        <div>
+          <div class="grid grid-cols-4 gap-1.5 px-1 pb-2" role="tablist">
+            <button type="button" data-tab="tab-bleed" role="tab" class="tab-btn neu-tab neu-tab-active py-2 text-xs" title="周囲の滲み・全体ぼかし・インク揺らぎを調整">滲み</button>
+            <button type="button" data-tab="tab-round" role="tab" class="tab-btn neu-tab py-2 text-xs" title="SVG Gooeyフィルターで文字の角を丸く調整">丸み</button>
+            <button type="button" data-tab="tab-shadow" role="tab" class="tab-btn neu-tab py-2 text-xs" title="ドロップシャドウとグロー発光を調整">影・光</button>
+            <button type="button" data-tab="tab-text" role="tab" class="tab-btn neu-tab py-2 text-xs" title="文字位置・字間・行間・縦書き・レスポンシブ設定">文字・他</button>
+          </div>
+
+          <div class="rounded-3xl neu-panel overflow-hidden">
+            <!-- タブ1: 滲み -->
+            <div id="tab-bleed" class="tab-panel">
+              <div class="px-4 py-2.5 neu-header-invert flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <h3 class="text-xs font-medium">滲み・ぼかし</h3>
+              </div>
+              <div class="p-3.5 space-y-4">
+                <div class="space-y-2">
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="bleed-enabled" type="checkbox" checked class="accent-amber-500" />
+                    <span>周囲の滲み (text-shadow)</span>
+                  </label>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]">
+                      <span>広がり (blur)</span>
+                      <span id="bleed-blur-val" class="font-mono">2.0px</span>
+                    </div>
+                    <input id="bleed-blur" type="range" min="0" max="20" step="0.5" value="2" class="w-full accent-amber-500" />
+                  </div>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]">
+                      <span>濃さ (opacity)</span>
+                      <span id="bleed-opacity-val" class="font-mono">0.35</span>
+                    </div>
+                    <input id="bleed-opacity" type="range" min="0" max="1" step="0.05" value="0.35" class="w-full accent-amber-500" />
+                  </div>
+                </div>
+
+                <hr class="border-slate-400/20" />
+
+                <div class="space-y-2">
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="blur-enabled" type="checkbox" class="accent-amber-500" />
+                    <span>全体ぼかし (filter: blur)</span>
+                  </label>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]">
+                      <span>ぼかし量</span>
+                      <span id="blur-amount-val" class="font-mono">1.0px</span>
+                    </div>
+                    <input id="blur-amount" type="range" min="0" max="8" step="0.2" value="1" class="w-full accent-amber-500" />
+                  </div>
+                </div>
+
+                <hr class="border-slate-400/20" />
+
+                <div class="space-y-2">
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="ink-enabled" type="checkbox" class="accent-amber-500" />
+                    <span>インクの揺らぎ (SVG displacement)</span>
+                  </label>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]">
+                      <span>歪みの強さ</span>
+                      <span id="ink-scale-val" class="font-mono">3</span>
+                    </div>
+                    <input id="ink-scale" type="range" min="0" max="16" step="0.5" value="3" class="w-full accent-amber-500" />
+                  </div>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]">
+                      <span>ノイズの細かさ</span>
+                      <span id="ink-freq-val" class="font-mono">0.04</span>
+                    </div>
+                    <input id="ink-freq" type="range" min="0.01" max="0.15" step="0.005" value="0.04" class="w-full accent-amber-500" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- タブ2: 丸み -->
+            <div id="tab-round" class="tab-panel hidden">
+              <div class="px-4 py-2.5 neu-header-invert flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <h3 class="text-xs font-medium">角の丸み</h3>
+              </div>
+              <div class="p-3.5 space-y-4">
+                <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                  <input id="gooey-enabled" type="checkbox" checked class="accent-amber-500" />
+                  <span>エッジ丸みを有効化 (SVG gooey)</span>
+                </label>
+                <div class="space-y-1 pl-5">
+                  <div class="flex justify-between text-[11px]">
+                    <span>丸みの強さ (stdDeviation)</span>
+                    <span id="gooey-blur-val" class="font-mono">2.0</span>
+                  </div>
+                  <input id="gooey-blur" type="range" min="0" max="10" step="0.2" value="2" class="w-full accent-amber-500" />
+                </div>
+                <div class="space-y-1 pl-5">
+                  <div class="flex justify-between text-[11px]">
+                    <span>輪郭のくっきり度</span>
+                    <span id="gooey-contrast-val" class="font-mono">22</span>
+                  </div>
+                  <input id="gooey-contrast" type="range" min="5" max="50" step="1" value="22" class="w-full accent-amber-500" />
+                </div>
+                <p class="text-[11px] opacity-80 neu-inset rounded-xl p-2.5">
+                  角張った文字でも、ガウスぼかしとアルファ閾値の組み合わせで角を丸く滑らかに膨らませます。
+                </p>
+              </div>
+            </div>
+
+            <!-- タブ3: 影・光 -->
+            <div id="tab-shadow" class="tab-panel hidden">
+              <div class="px-4 py-2.5 neu-header-invert flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <h3 class="text-xs font-medium">影・グロー</h3>
+              </div>
+              <div class="p-3.5 space-y-4">
+                <div class="space-y-2">
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="drop-enabled" type="checkbox" class="accent-amber-500" />
+                    <span>ドロップシャドウ (drop-shadow)</span>
+                  </label>
+                  <div class="grid grid-cols-2 gap-3 pl-5">
+                    <div class="space-y-1">
+                      <div class="flex justify-between text-[11px]"><span>X</span><span id="drop-x-val" class="font-mono">3px</span></div>
+                      <input id="drop-x" type="range" min="-20" max="20" step="1" value="3" class="w-full accent-amber-500" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex justify-between text-[11px]"><span>Y</span><span id="drop-y-val" class="font-mono">4px</span></div>
+                      <input id="drop-y" type="range" min="-20" max="20" step="1" value="4" class="w-full accent-amber-500" />
+                    </div>
+                  </div>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]"><span>ぼかし</span><span id="drop-blur-val" class="font-mono">6px</span></div>
+                    <input id="drop-blur" type="range" min="0" max="30" step="1" value="6" class="w-full accent-amber-500" />
+                  </div>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]"><span>濃さ</span><span id="drop-opacity-val" class="font-mono">0.45</span></div>
+                    <input id="drop-opacity" type="range" min="0" max="1" step="0.05" value="0.45" class="w-full accent-amber-500" />
+                  </div>
+                </div>
+
+                <hr class="border-slate-400/20" />
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                      <input id="glow-enabled" type="checkbox" class="accent-amber-500" />
+                      <span>グロー（発光）</span>
+                    </label>
+                    <input id="glow-color" type="color" value="#38bdf8" class="w-6 h-6 rounded-lg neu-inset p-0.5 cursor-pointer" />
+                  </div>
+                  <div class="space-y-1 pl-5">
+                    <div class="flex justify-between text-[11px]"><span>広がり</span><span id="glow-blur-val" class="font-mono">14px</span></div>
+                    <input id="glow-blur" type="range" min="2" max="50" step="1" value="14" class="w-full accent-amber-500" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- タブ4: 文字・他 -->
+            <div id="tab-text" class="tab-panel hidden">
+              <div class="px-4 py-2.5 neu-header-invert flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <h3 class="text-xs font-medium">テキスト詳細・位置調整</h3>
+              </div>
+              <div class="p-3.5 space-y-3.5">
+                <div class="rounded-2xl neu-inset p-3 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-medium">文字の位置（プレビューでドラッグ可）</span>
+                    <button id="btn-reset-pos-panel" type="button"
+                      class="px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn">
+                      位置をリセット
+                    </button>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1">
+                      <div class="flex justify-between text-[11px] font-medium">
+                        <span>横位置 (X)</span>
+                        <span id="offset-x-val" class="font-mono">0px</span>
+                      </div>
+                      <input id="offset-x" type="range" min="-1400" max="1400" step="1" value="0" class="w-full accent-amber-500" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex justify-between text-[11px] font-medium">
+                        <span>縦位置 (Y)</span>
+                        <span id="offset-y-val" class="font-mono">0px</span>
+                      </div>
+                      <input id="offset-y" type="range" min="-1400" max="1400" step="1" value="0" class="w-full accent-amber-500" />
+                    </div>
+                  </div>
+                  <label class="flex items-center gap-2 pt-1 text-[11px] font-normal cursor-pointer">
+                    <input id="export-use-stage" type="checkbox" checked class="accent-amber-500 rounded" />
+                    <span>プレビュー枠のレイアウト（文字の移動位置）を反映して書き出す</span>
+                  </label>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px] font-medium"><span>字間 (letter-spacing)</span><span id="letter-spacing-val" class="font-mono">0.05em</span></div>
+                  <input id="letter-spacing" type="range" min="-0.1" max="0.4" step="0.01" value="0.05" class="w-full accent-amber-500" />
+                </div>
+                <div class="space-y-1">
+                  <div class="flex justify-between text-[11px] font-medium"><span>行間 (line-height)</span><span id="line-height-val" class="font-mono">1.35</span></div>
+                  <input id="line-height" type="range" min="0.8" max="2.5" step="0.05" value="1.35" class="w-full accent-amber-500" />
+                </div>
+
+                <div class="space-y-1.5">
+                  <span class="text-[11px] font-medium">文字揃え</span>
+                  <div class="grid grid-cols-4 gap-1.5">
+                    <button type="button" data-align="left" class="align-btn py-1.5 rounded-full text-[11px] font-normal neu-btn">左</button>
+                    <button type="button" data-align="center" class="align-btn py-1.5 rounded-full text-[11px] font-medium neu-btn-accent">中央</button>
+                    <button type="button" data-align="right" class="align-btn py-1.5 rounded-full text-[11px] font-normal neu-btn">右</button>
+                    <button type="button" data-align="justify" class="align-btn py-1.5 rounded-full text-[11px] font-normal neu-btn">均等</button>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-4 pt-1">
+                  <label class="flex items-center gap-1.5 text-xs font-normal cursor-pointer">
+                    <input id="font-italic" type="checkbox" class="accent-amber-500" />
+                    <span>斜体</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 text-xs font-normal cursor-pointer">
+                    <input id="text-underline" type="checkbox" class="accent-amber-500" />
+                    <span>下線</span>
+                  </label>
+                  <label class="flex items-center gap-1.5 text-xs font-normal cursor-pointer">
+                    <input id="vertical-mode" type="checkbox" class="accent-amber-500" />
+                    <span>縦書き</span>
+                  </label>
+                </div>
+
+                <hr class="border-slate-400/20" />
+
+                <div class="space-y-2.5">
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="responsive-clamp" type="checkbox" checked class="accent-amber-500" />
+                    <span>ウィンドウ幅（枠サイズ）で文字サイズ・位置を自動縮小・追従</span>
+                  </label>
+                  <div class="flex flex-wrap items-center justify-between gap-2 pl-5 text-[11px] opacity-85">
+                    <span class="font-mono">基準幅: <strong id="base-width-val" class="font-medium">--px</strong> (現在 <strong id="scale-ratio-val" class="font-medium">100%</strong>)</span>
+                    <button id="btn-set-base-width" type="button"
+                      class="px-2.5 py-0.5 rounded-full text-[10px] font-normal neu-btn"
+                      title="現在のプレビュー枠の幅を100%基準サイズとして登録します">
+                      今の枠幅を100%基準にする
+                    </button>
+                  </div>
+                  <label class="flex items-center gap-2 text-xs font-normal cursor-pointer">
+                    <input id="keep-linebreaks" type="checkbox" checked class="accent-amber-500" />
+                    <span>改行位置をそのまま固定 (<code class="text-[11px]">white-space: pre</code>)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+
+  <!-- コード表示モーダル -->
+  <div id="code-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-sm p-4">
+    <div class="w-full max-w-2xl rounded-3xl neu-panel overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="px-4 py-3 neu-header-invert flex items-center justify-between gap-2">
+        <h2 class="text-sm font-medium">出力コード（CSS ＋ SVGフィルター）</h2>
+        <button id="btn-close-modal" type="button" class="px-3 py-1 rounded-full neu-btn text-xs font-normal" title="モーダルを閉じます">
+          閉じる
+        </button>
+      </div>
+      <div class="flex-1 overflow-auto p-4 bg-slate-950">
+        <pre id="code-output" class="text-xs leading-relaxed font-mono text-sky-100 whitespace-pre"></pre>
+      </div>
+      <div class="px-4 py-3 neu-inset flex items-center justify-end gap-2">
+        <button id="btn-copy-code" type="button" class="px-4 py-2 rounded-full neu-btn-accent text-xs font-medium">
+          コピー
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] pointer-events-none opacity-0 translate-y-2 transition-all duration-200 rounded-full neu-panel px-4 py-2 text-xs font-semibold">
+    コピーしました
+  </div>
+
+  <script>
+    (() => {
+      const el = (id) => document.getElementById(id);
+
+      const state = {
+        themeMode: 'light',
+        text: '文字の滲みと\n丸みを試す。',
+        fontFamily: "'Noto Sans JP', sans-serif",
+        fontSize: 64,
+        fontWeight: 700,
+        textColorEnabled: true,
+        textColor: '#1e293b',
+        textOpacity: 1,
+        shadowColor: '#1e293b',
+        bgEnabled: true,
+        bgColor: '#f8f6f2',
+        bgOpacity: 1,
+        bgDim: 0,
+        bgImageDataUrl: '',
+        bgImageName: '',
+        bgNaturalWidth: 0,
+        bgNaturalHeight: 0,
+        bgResponsiveAspect: true,
+        bgImageFit: 'cover',
+        bgImageOpacity: 0.8,
+        bgImageBlur: 0,
+        bleedEnabled: true,
+        bleedBlur: 2,
+        bleedOpacity: 0.35,
+        blurEnabled: false,
+        blurAmount: 1,
+        inkEnabled: false,
+        inkScale: 3,
+        inkFreq: 0.04,
+        gooeyEnabled: true,
+        gooeyBlur: 2,
+        gooeyContrast: 22,
+        dropEnabled: false,
+        dropX: 3,
+        dropY: 4,
+        dropBlur: 6,
+        dropOpacity: 0.45,
+        glowEnabled: false,
+        glowColor: '#38bdf8',
+        glowBlur: 14,
+        letterSpacing: 0.05,
+        lineHeight: 1.35,
+        textAlign: 'center',
+        italic: false,
+        underline: false,
+        verticalMode: false,
+        responsiveClamp: true,
+        keepLinebreaks: true,
+        offsetX: 0,
+        offsetY: 0,
+        offsetXPct: 0,
+        offsetYPct: 0,
+        baseCanvasWidth: 0,
+        exportUseStageLayout: true,
+        customFontsCsv: '',
+      };
+
+      const defaultState = { ...state };
+
+      const COOKIE_NAME = 'bleed_simulator_settings_v1';
+      const COOKIE_MAX_AGE_DAYS = 30;
+      const MAX_COOKIE_TEXT_LENGTH = 300;
+      const MAX_CUSTOM_GOOGLE_FONTS = 8;
+      const loadedGoogleFontUrls = new Map();
+      let isAppInitialized = false;
+      let autoSaveTimer = null;
+
+      function hexToRgba(hex, alpha = 1) {
+        const clean = (hex || '#000000').replace('#', '');
+        const full = clean.length === 3
+          ? clean.split('').map((c) => c + c).join('')
+          : clean.padEnd(6, '0').slice(0, 6);
+        const r = parseInt(full.slice(0, 2), 16) || 0;
+        const g = parseInt(full.slice(2, 4), 16) || 0;
+        const b = parseInt(full.slice(4, 6), 16) || 0;
+        const a = Math.max(0, Math.min(1, Number(alpha)));
+        return `rgba(${r}, ${g}, ${b}, ${Number(a.toFixed(3))})`;
+      }
+
+      function escapeXml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(msg) {
+        const toast = el('toast');
+        if (!toast) return;
+        toast.textContent = msg;
+        toast.classList.remove('opacity-0', 'translate-y-2');
+        toast.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          toast.classList.remove('opacity-100', 'translate-y-0');
+          toast.classList.add('opacity-0', 'translate-y-2');
+        }, 1800);
+      }
+
+      function setText(id, value) {
+        const node = el(id);
+        if (node) node.textContent = String(value);
+      }
+      function setInputValue(id, value) {
+        const node = el(id);
+        if (node) node.value = value;
+      }
+      function setChecked(id, checked) {
+        const node = el(id);
+        if (node) node.checked = Boolean(checked);
+      }
+
+      const COOKIE_KEY_MAP = [
+        ['t', 'text'], ['ff', 'fontFamily'], ['fs', 'fontSize'], ['fw', 'fontWeight'],
+        ['tce', 'textColorEnabled'], ['tc', 'textColor'], ['to', 'textOpacity'], ['sc', 'shadowColor'],
+        ['bge', 'bgEnabled'], ['bgc', 'bgColor'], ['bgo', 'bgOpacity'], ['bgd', 'bgDim'],
+        ['bgf', 'bgImageFit'], ['bgio', 'bgImageOpacity'], ['bgib', 'bgImageBlur'],
+        ['ble', 'bleedEnabled'], ['blb', 'bleedBlur'], ['blo', 'bleedOpacity'],
+        ['bre', 'blurEnabled'], ['bra', 'blurAmount'], ['ine', 'inkEnabled'],
+        ['ins', 'inkScale'], ['inf', 'inkFreq'], ['goe', 'gooeyEnabled'],
+        ['gob', 'gooeyBlur'], ['goc', 'gooeyContrast'], ['dre', 'dropEnabled'],
+        ['drx', 'dropX'], ['dry', 'dropY'], ['drb', 'dropBlur'], ['dro', 'dropOpacity'],
+        ['gle', 'glowEnabled'], ['glc', 'glowColor'], ['glb', 'glowBlur'],
+        ['ls', 'letterSpacing'], ['lh', 'lineHeight'], ['ta', 'textAlign'],
+        ['it', 'italic'], ['ul', 'underline'], ['vm', 'verticalMode'],
+        ['rc', 'responsiveClamp'], ['kl', 'keepLinebreaks'], ['ox', 'offsetX'],
+        ['oy', 'offsetY'], ['oxp', 'offsetXPct'], ['oyp', 'offsetYPct'],
+        ['bcw', 'baseCanvasWidth'], ['bra2', 'bgResponsiveAspect'], ['eus', 'exportUseStageLayout'],
+        ['cf', 'customFontsCsv'], ['thm', 'themeMode'],
+      ];
+
+      let loadedLegacyOffsets = false;
+
+      function updateCookieStatus(label) {
+        setText('cookie-status-badge', label);
+      }
+
+      function getNowTimeLabel() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      }
+
+      function saveStateToCookie(manual = false) {
+        const compact = {};
+        COOKIE_KEY_MAP.forEach(([shortKey, stateKey]) => {
+          let val = state[stateKey];
+          if (stateKey === 'text' && typeof val === 'string') {
+            val = val.slice(0, MAX_COOKIE_TEXT_LENGTH);
+          }
+          compact[shortKey] = val;
+        });
+
+        const jsonStr = JSON.stringify(compact);
+        const encoded = encodeURIComponent(jsonStr);
+        const maxAgeSec = COOKIE_MAX_AGE_DAYS * 24 * 60 * 60;
+        let savedInCookie = false;
+        let savedInFallback = false;
+
+        try {
+          document.cookie = `${COOKIE_NAME}=${encoded}; max-age=${maxAgeSec}; path=/; SameSite=Lax`;
+          savedInCookie = document.cookie.includes(`${COOKIE_NAME}=`);
+        } catch (_) {
+          savedInCookie = false;
+        }
+
+        try {
+          localStorage.setItem(COOKIE_NAME, jsonStr);
+          savedInFallback = true;
+        } catch (_) {
+          savedInFallback = false;
+        }
+
+        const timeStr = getNowTimeLabel();
+        if (savedInCookie) {
+          updateCookieStatus(`Cookie保存済 ${timeStr}`);
+          if (manual) showToast('設定をCookieに保存しました');
+        } else if (savedInFallback) {
+          updateCookieStatus(`代替保存済 ${timeStr}`);
+          if (manual) showToast('プレビュー制限のためブラウザ領域に代替保存しました');
+        } else {
+          updateCookieStatus('保存不可環境');
+          if (manual) showToast('この環境ではCookie保存がブロックされています');
+        }
+      }
+
+      function scheduleAutoSave() {
+        if (!isAppInitialized) return;
+        const autoCheck = el('cookie-autosave');
+        if (!autoCheck || !autoCheck.checked) return;
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => {
+          saveStateToCookie(false);
+        }, 400);
+      }
+
+      function loadStateFromCookie() {
+        let jsonStr = '';
+        try {
+          const cookies = document.cookie ? document.cookie.split('; ') : [];
+          const found = cookies.find((row) => row.startsWith(`${COOKIE_NAME}=`));
+          if (found) {
+            const rawVal = found.substring(COOKIE_NAME.length + 1);
+            try {
+              jsonStr = decodeURIComponent(rawVal);
+            } catch (_) {
+              jsonStr = rawVal;
+            }
+          }
+        } catch (_) {
+          jsonStr = '';
+        }
+
+        if (!jsonStr) {
+          try {
+            jsonStr = localStorage.getItem(COOKIE_NAME) || '';
+          } catch (_) {
+            jsonStr = '';
+          }
+        }
+
+        if (!jsonStr) return false;
+
+        try {
+          const parsed = JSON.parse(jsonStr);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+          COOKIE_KEY_MAP.forEach(([shortKey, stateKey]) => {
+            if (Object.prototype.hasOwnProperty.call(parsed, shortKey)) {
+              const expectedType = typeof defaultState[stateKey];
+              const incoming = parsed[shortKey];
+              if (expectedType === 'number') {
+                const num = Number(incoming);
+                if (Number.isFinite(num)) state[stateKey] = num;
+              } else if (expectedType === 'boolean') {
+                state[stateKey] = Boolean(incoming);
+              } else if (expectedType === 'string' && incoming !== null && incoming !== undefined) {
+                state[stateKey] = String(incoming);
+              }
+            }
+          });
+          if (!['left', 'center', 'right', 'justify'].includes(state.textAlign)) {
+            state.textAlign = defaultState.textAlign;
+          }
+          if (!['cover', 'contain', 'repeat'].includes(state.bgImageFit)) {
+            state.bgImageFit = defaultState.bgImageFit;
+          }
+          if (!Object.prototype.hasOwnProperty.call(parsed, 'oxp') && (state.offsetX !== 0 || state.offsetY !== 0)) {
+            loadedLegacyOffsets = true;
+          }
+          updateCookieStatus('復元済');
+          return true;
+        } catch (err) {
+          console.warn('Cookie parse error:', err);
+          return false;
+        }
+      }
+
+      function clearSavedCookie(name) {
+        try {
+          document.cookie = `${name}=; max-age=0; path=/; SameSite=Lax`;
+        } catch (_) {}
+        try {
+          localStorage.removeItem(name);
+        } catch (_) {}
+      }
+
+      function parseGoogleFontInput(rawInput) {
+        const raw = String(rawInput || '').trim();
+        if (!raw) return null;
+
+        const cssUrlMatch = raw.match(/https:\/\/fonts\.googleapis\.com\/css2?\?[^"'\s)>]+/);
+        if (cssUrlMatch) {
+          const cssUrl = cssUrlMatch[0].replace(/&amp;/g, '&');
+          try {
+            const urlObj = new URL(cssUrl);
+            const families = urlObj.searchParams.getAll('family')
+              .map((f) => f.split(':')[0].replace(/\+/g, ' ').trim())
+              .filter(Boolean);
+            if (families.length > 0) return { cssUrl, families };
+          } catch (_) {}
+        }
+
+        const specimenMatch = raw.match(/fonts\.google\.com\/specimen\/([^/?#"'&\s]+)/i);
+        if (specimenMatch) {
+          const familyName = decodeURIComponent(specimenMatch[1]).replace(/\+/g, ' ').trim();
+          if (familyName) return { cssUrl: '', families: [familyName] };
+        }
+
+        const cleanName = raw.split(',')[0].replace(/^['"]+|['";]+$/g, '').trim();
+        if (!cleanName) return null;
+        return { cssUrl: '', families: [cleanName] };
+      }
+
+      function injectGoogleFontStylesheet(url) {
+        return new Promise((resolve, reject) => {
+          if (!/^https:\/\/fonts\.googleapis\.com\//i.test(url)) {
+            reject(new Error('Invalid Google Fonts URL'));
+            return;
+          }
+          const existing = Array.from(document.querySelectorAll('link[data-dynamic-gfont="true"]'))
+            .find((lnk) => lnk.href === url);
+          if (existing) {
+            resolve(url);
+            return;
+          }
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.dataset.dynamicGfont = 'true';
+          link.onload = () => resolve(url);
+          link.onerror = () => {
+            link.remove();
+            reject(new Error('Google Font CSS load error'));
+          };
+          link.href = url;
+          document.head.appendChild(link);
+        });
+      }
+
+      function ensureFontOptionInSelect(familyName) {
+        const clean = String(familyName || '').replace(/['"]/g, '').trim();
+        const fontSelect = el('font-family');
+        if (!clean || !fontSelect) return state.fontFamily;
+
+        const existingOpt = Array.from(fontSelect.options).find((opt) => {
+          const optFamily = opt.value.split(',')[0].replace(/['"]/g, '').trim();
+          return optFamily.toLowerCase() === clean.toLowerCase();
+        });
+        if (existingOpt) return existingOpt.value;
+
+        const cssValue = `'${clean}', sans-serif`;
+        const opt = document.createElement('option');
+        opt.value = cssValue;
+        opt.textContent = `${clean} (Google Fonts)`;
+        opt.dataset.customGfont = 'true';
+        fontSelect.appendChild(opt);
+        return cssValue;
+      }
+
+      function rememberCustomGoogleFont(familyName) {
+        const clean = String(familyName || '').replace(/[|'"]/g, '').trim();
+        if (!clean) return;
+        const list = (state.customFontsCsv ? state.customFontsCsv.split('|') : [])
+          .map((s) => s.trim())
+          .filter((s) => s && s.toLowerCase() !== clean.toLowerCase());
+        list.push(clean);
+        state.customFontsCsv = list.slice(-MAX_CUSTOM_GOOGLE_FONTS).join('|');
+      }
+
+      async function loadGoogleFont(rawInput, { selectAfterLoad = true, silent = false } = {}) {
+        const parsed = parseGoogleFontInput(rawInput);
+        if (!parsed || parsed.families.length === 0) {
+          if (!silent) {
+            showToast('Googleフォント名またはURLを入力してください');
+            setText('gfont-status', '未入力');
+          }
+          return;
+        }
+
+        const primaryName = parsed.families[0];
+        if (!silent) setText('gfont-status', `読込中: ${primaryName}...`);
+
+        try {
+          let loadedUrl = '';
+          if (parsed.cssUrl) {
+            loadedUrl = await injectGoogleFontStylesheet(parsed.cssUrl);
+          } else {
+            const encoded = encodeURIComponent(primaryName).replace(/%20/g, '+');
+            const multiWeightUrl = `https://fonts.googleapis.com/css2?family=${encoded}:wght@400;500;700;900&display=swap`;
+            const singleWeightUrl = `https://fonts.googleapis.com/css2?family=${encoded}&display=swap`;
+            try {
+              loadedUrl = await injectGoogleFontStylesheet(multiWeightUrl);
+            } catch (_) {
+              loadedUrl = await injectGoogleFontStylesheet(singleWeightUrl);
+            }
+          }
+
+          let selectedCssValue = state.fontFamily;
+          for (const fam of parsed.families) {
+            loadedGoogleFontUrls.set(fam.toLowerCase(), loadedUrl);
+            selectedCssValue = ensureFontOptionInSelect(fam);
+            rememberCustomGoogleFont(fam);
+            if (document.fonts && document.fonts.load) {
+              try {
+                await document.fonts.load(`${state.fontWeight} 32px "${fam}"`);
+              } catch (_) {}
+            }
+          }
+
+          if (selectAfterLoad) {
+            state.fontFamily = selectedCssValue;
+            setInputValue('font-family', selectedCssValue);
+            render();
+          } else {
+            render({ skipSave: true });
+          }
+
+          setText('gfont-status', `読込済: ${primaryName}`);
+          if (!silent) showToast(`Googleフォント「${primaryName}」を読み込みました`);
+        } catch (err) {
+          console.warn('Google Font load error:', err);
+          setText('gfont-status', '読込失敗: 名前を確認');
+          if (!silent) showToast(`「${primaryName}」を読み込めませんでした（英語表記を確認してください）`);
+        }
+      }
+
+      function restoreCustomFontsFromState() {
+        if (!state.customFontsCsv) return;
+        const names = state.customFontsCsv.split('|').map((s) => s.trim()).filter(Boolean);
+        names.forEach((name) => {
+          ensureFontOptionInSelect(name);
+          loadGoogleFont(name, { selectAfterLoad: false, silent: true });
+        });
+      }
+
+      function applyCanvasDimensions() {
+        const stage = el('preview-stage');
+        const canvasEl = el('preview-canvas');
+        if (!stage || !canvasEl) {
+          return { width: 0, height: 0, stageW: 0, stageH: 0, isAspectLocked: false };
+        }
+        const stageRect = stage.getBoundingClientRect();
+        const stageW = Math.max(1, Math.round(stageRect.width));
+        const stageH = Math.max(1, Math.round(stageRect.height));
+
+        const hasAspectImage = Boolean(
+          state.bgImageDataUrl &&
+          state.bgResponsiveAspect &&
+          state.bgNaturalWidth > 0 &&
+          state.bgNaturalHeight > 0
+        );
+
+        if (hasAspectImage) {
+          const fitScale = Math.min(stageW / state.bgNaturalWidth, stageH / state.bgNaturalHeight);
+          const cw = Math.max(1, Math.round(state.bgNaturalWidth * fitScale));
+          const ch = Math.max(1, Math.round(state.bgNaturalHeight * fitScale));
+          canvasEl.style.width = `${cw}px`;
+          canvasEl.style.height = `${ch}px`;
+          canvasEl.classList.add('is-aspect-locked');
+          return { width: cw, height: ch, stageW, stageH, isAspectLocked: true };
+        }
+
+        canvasEl.style.width = '100%';
+        canvasEl.style.height = '100%';
+        canvasEl.classList.remove('is-aspect-locked');
+        return { width: stageW, height: stageH, stageW, stageH, isAspectLocked: false };
+      }
+
+      function getCurrentCanvasSize() {
+        const canvasEl = el('preview-canvas');
+        if (!canvasEl) return { width: 1, height: 1 };
+        const rect = canvasEl.getBoundingClientRect();
+        return {
+          width: Math.max(1, Math.round(rect.width)),
+          height: Math.max(1, Math.round(rect.height)),
+        };
+      }
+
+      function getEffectiveScale(canvasW) {
+        if (!state.responsiveClamp || state.baseCanvasWidth <= 0 || canvasW <= 0) return 1;
+        return Math.max(0.1, Math.min(3, canvasW / state.baseCanvasWidth));
+      }
+
+      function getEffectiveOffsets(canvasW, canvasH) {
+        const cw = canvasW || getCurrentCanvasSize().width;
+        const ch = canvasH || getCurrentCanvasSize().height;
+        if (state.responsiveClamp && cw > 0 && ch > 0) {
+          return {
+            renderedX: Math.round((state.offsetXPct / 100) * cw),
+            renderedY: Math.round((state.offsetYPct / 100) * ch),
+          };
+        }
+        return {
+          renderedX: Math.round(state.offsetX),
+          renderedY: Math.round(state.offsetY),
+        };
+      }
+
+      function updateViewportMetrics() {
+        const winW = window.innerWidth;
+        const winH = window.innerHeight;
+        const metrics = applyCanvasDimensions();
+        const scalePct = Math.round(getEffectiveScale(metrics.width) * 100);
+
+        setText('header-window-size', `Window: ${winW} × ${winH} px`);
+        setText(
+          'stage-size-badge',
+          metrics.isAspectLocked
+            ? `Window: ${winW} × ${winH} px | 画像枠: ${metrics.width} × ${metrics.height} px (${scalePct}%)`
+            : `Window: ${winW} × ${winH} px | 枠: ${metrics.stageW} × ${metrics.stageH} px (${scalePct}%)`
+        );
+      }
+
+      function updateSvgFilterNodes(scaleFactor = 1) {
+        const s = state.responsiveClamp ? scaleFactor : 1;
+        const gooBlurNode = el('gooey-blur-node');
+        const gooMatrixNode = el('gooey-matrix-node');
+        if (gooBlurNode) gooBlurNode.setAttribute('stdDeviation', String(Number((state.gooeyBlur * s).toFixed(2))));
+        if (gooMatrixNode) {
+          const gain = state.gooeyContrast;
+          const offset = (-0.44 * gain).toFixed(2);
+          gooMatrixNode.setAttribute('values', `1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${gain} ${offset}`);
+        }
+
+        const inkTurbNode = el('ink-turb-node');
+        const inkDispNode = el('ink-disp-node');
+        if (inkTurbNode) inkTurbNode.setAttribute('baseFrequency', String(Number((state.inkFreq / Math.max(0.15, s)).toFixed(4))));
+        if (inkDispNode) inkDispNode.setAttribute('scale', String(Number((state.inkScale * s).toFixed(2))));
+      }
+
+      function computeVisualStyles(scaleFactor = 1) {
+        const s = state.responsiveClamp ? scaleFactor : 1;
+        const textShadows = [];
+        if (state.bleedEnabled && state.bleedOpacity > 0) {
+          const b1 = Number((state.bleedBlur * s).toFixed(2));
+          const b2 = Number((state.bleedBlur * 2 * s).toFixed(2));
+          const c = hexToRgba(state.shadowColor, state.bleedOpacity);
+          textShadows.push(`0 0 ${b1}px ${c}`);
+          textShadows.push(`0 0 ${b2}px ${hexToRgba(state.shadowColor, state.bleedOpacity * 0.65)}`);
+        }
+        if (state.blurEnabled && state.blurAmount > 0) {
+          textShadows.push(`0 0 ${(state.blurAmount * 2.2 * s).toFixed(2)}px ${hexToRgba(state.shadowColor, 0.45)}`);
+        }
+        if (state.glowEnabled) {
+          const g1 = Number((state.glowBlur * s).toFixed(2));
+          const g2 = Number((state.glowBlur * 2 * s).toFixed(2));
+          textShadows.push(`0 0 ${g1}px ${hexToRgba(state.glowColor, 0.9)}`);
+          textShadows.push(`0 0 ${g2}px ${hexToRgba(state.glowColor, 0.55)}`);
+        }
+
+        const textFilters = [];
+        if (state.inkEnabled) textFilters.push('url(#filter-ink)');
+        if (state.gooeyEnabled) textFilters.push('url(#filter-gooey)');
+        if (state.blurEnabled && state.blurAmount > 0) {
+          textFilters.push(`blur(${Number((state.blurAmount * s).toFixed(2))}px)`);
+        }
+
+        const wrapperFilters = [];
+        if (state.dropEnabled) {
+          const dx = Number((state.dropX * s).toFixed(2));
+          const dy = Number((state.dropY * s).toFixed(2));
+          const db = Number((state.dropBlur * s).toFixed(2));
+          wrapperFilters.push(`drop-shadow(${dx}px ${dy}px ${db}px ${hexToRgba(state.shadowColor, state.dropOpacity)})`);
+        }
+
+        const effectiveFontPx = state.responsiveClamp
+          ? Math.max(10, Number((state.fontSize * scaleFactor).toFixed(2)))
+          : state.fontSize;
+
+        return {
+          textShadow: textShadows.length ? textShadows.join(', ') : 'none',
+          textFilter: textFilters.length ? textFilters.join(' ') : 'none',
+          wrapperFilter: wrapperFilters.length ? wrapperFilters.join(' ') : 'none',
+          fontSizeCss: `${effectiveFontPx}px`,
+          effectiveFontPx,
+        };
+      }
+
+      function syncInputsFromState() {
+        applyThemeMode(state.themeMode);
+        setInputValue('quick-text-input', state.text);
+
+        const fontSelect = el('font-family');
+        if (fontSelect) {
+          const hasOption = Array.from(fontSelect.options).some((opt) => opt.value === state.fontFamily);
+          if (!hasOption && state.fontFamily) {
+            const familyName = state.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+            if (familyName) state.fontFamily = ensureFontOptionInSelect(familyName);
+          }
+          fontSelect.value = state.fontFamily;
+        }
+
+        setInputValue('font-size', state.fontSize);
+        setInputValue('font-weight', state.fontWeight);
+        setChecked('text-color-enabled', state.textColorEnabled);
+        setInputValue('text-color', state.textColor);
+        setInputValue('text-opacity', state.textOpacity);
+        setInputValue('shadow-color', state.shadowColor);
+        setChecked('bg-enabled', state.bgEnabled);
+        setInputValue('bg-color', state.bgColor);
+        setInputValue('bg-opacity', state.bgOpacity);
+        setInputValue('bg-dim', state.bgDim);
+        setInputValue('bg-image-fit', state.bgImageFit);
+        setChecked('bg-responsive-aspect', state.bgResponsiveAspect);
+        setInputValue('bg-image-opacity', state.bgImageOpacity);
+        setInputValue('bg-image-blur', state.bgImageBlur);
+        setChecked('bleed-enabled', state.bleedEnabled);
+        setInputValue('bleed-blur', state.bleedBlur);
+        setInputValue('bleed-opacity', state.bleedOpacity);
+        setChecked('blur-enabled', state.blurEnabled);
+        setInputValue('blur-amount', state.blurAmount);
+        setChecked('ink-enabled', state.inkEnabled);
+        setInputValue('ink-scale', state.inkScale);
+        setInputValue('ink-freq', state.inkFreq);
+        setChecked('gooey-enabled', state.gooeyEnabled);
+        setInputValue('gooey-blur', state.gooeyBlur);
+        setInputValue('gooey-contrast', state.gooeyContrast);
+        setChecked('drop-enabled', state.dropEnabled);
+        setInputValue('drop-x', state.dropX);
+        setInputValue('drop-y', state.dropY);
+        setInputValue('drop-blur', state.dropBlur);
+        setInputValue('drop-opacity', state.dropOpacity);
+        setChecked('glow-enabled', state.glowEnabled);
+        setInputValue('glow-color', state.glowColor);
+        setInputValue('glow-blur', state.glowBlur);
+        setInputValue('letter-spacing', state.letterSpacing);
+        setInputValue('line-height', state.lineHeight);
+        setChecked('font-italic', state.italic);
+        setChecked('text-underline', state.underline);
+        setChecked('vertical-mode', state.verticalMode);
+        setChecked('responsive-clamp', state.responsiveClamp);
+        setChecked('keep-linebreaks', state.keepLinebreaks);
+        const { renderedX, renderedY } = getEffectiveOffsets();
+        setInputValue('offset-x', renderedX);
+        setInputValue('offset-y', renderedY);
+        setChecked('export-use-stage', state.exportUseStageLayout);
+
+        document.querySelectorAll('.align-btn').forEach((b) => {
+          const active = b.dataset.align === state.textAlign;
+          b.className = active
+            ? 'align-btn py-1.5 rounded-full text-[11px] font-medium neu-btn-accent'
+            : 'align-btn py-1.5 rounded-full text-[11px] font-normal neu-btn';
+        });
+      }
+
+      function render({ skipSave = false } = {}) {
+        const metrics = applyCanvasDimensions();
+        if (state.baseCanvasWidth <= 0 && metrics.width > 0) state.baseCanvasWidth = metrics.width;
+        if (loadedLegacyOffsets && metrics.width > 0 && metrics.height > 0) {
+          const refW = Math.max(metrics.width, Math.abs(state.offsetX) * 2.4);
+          const refH = Math.max(metrics.height, Math.abs(state.offsetY) * 2.4);
+          state.offsetXPct = Number(((state.offsetX / refW) * 100).toFixed(3));
+          state.offsetYPct = Number(((state.offsetY / refH) * 100).toFixed(3));
+          if (!state.baseCanvasWidth || state.baseCanvasWidth < refW) state.baseCanvasWidth = Math.round(refW);
+          loadedLegacyOffsets = false;
+        }
+
+        const scaleFactor = getEffectiveScale(metrics.width);
+        updateSvgFilterNodes(scaleFactor);
+        const styles = computeVisualStyles(scaleFactor);
+
+        const bgColorLayer = el('preview-bg-color');
+        const bgImg = el('preview-bg-image');
+        const bgDim = el('preview-bg-dim');
+        const wrapper = el('preview-wrapper');
+        const preview = el('preview-text');
+        const imgBadge = el('bg-image-status-badge');
+
+        if (bgColorLayer) {
+          bgColorLayer.style.backgroundColor = state.bgEnabled
+            ? hexToRgba(state.bgColor, state.bgOpacity)
+            : 'transparent';
+        }
+
+        if (state.bgImageDataUrl) {
+          bgImg?.classList.remove('hidden');
+          if (bgImg) {
+            bgImg.style.backgroundImage = `url("${state.bgImageDataUrl}")`;
+            bgImg.style.opacity = String(state.bgImageOpacity);
+            bgImg.style.filter = state.bgImageBlur > 0
+              ? `blur(${(state.bgImageBlur * (state.responsiveClamp ? scaleFactor : 1)).toFixed(1)}px)`
+              : 'none';
+            if (state.bgImageFit === 'repeat') {
+              const tilePx = Math.max(40, Math.round(240 * (state.responsiveClamp ? scaleFactor : 1)));
+              bgImg.style.backgroundSize = `${tilePx}px ${tilePx}px`;
+              bgImg.style.backgroundRepeat = 'repeat';
+            } else if (metrics.isAspectLocked) {
+              bgImg.style.backgroundSize = '100% 100%';
+              bgImg.style.backgroundRepeat = 'no-repeat';
+            } else {
+              bgImg.style.backgroundSize = state.bgImageFit;
+              bgImg.style.backgroundRepeat = 'no-repeat';
+            }
+          }
+          imgBadge?.classList.remove('hidden');
+          imgBadge?.classList.add('flex');
+          setText('bg-image-alpha-chip', `α ${state.bgImageOpacity.toFixed(2)}`);
+          const dimText = state.bgNaturalWidth > 0 ? ` (${state.bgNaturalWidth}×${state.bgNaturalHeight})` : '';
+          setText('bg-image-name', `${state.bgImageName || '読み込み済み'}${dimText}`);
+        } else {
+          bgImg?.classList.add('hidden');
+          if (bgImg) bgImg.style.backgroundImage = '';
+          imgBadge?.classList.add('hidden');
+          imgBadge?.classList.remove('flex');
+          setText('bg-image-name', '未選択（プレビューへD&D可）');
+        }
+
+        if (bgDim) {
+          if (state.bgDim > 0) {
+            bgDim.classList.remove('hidden');
+            bgDim.style.backgroundColor = `rgba(2, 6, 23, ${state.bgDim})`;
+          } else {
+            bgDim.classList.add('hidden');
+            bgDim.style.backgroundColor = 'transparent';
+          }
+        }
+
+        const { renderedX, renderedY } = getEffectiveOffsets(metrics.width, metrics.height);
+        if (wrapper) {
+          wrapper.style.filter = styles.wrapperFilter;
+          wrapper.style.transform = `translate(${renderedX}px, ${renderedY}px)`;
+        }
+
+        if (preview) {
+          preview.textContent = state.text;
+          preview.style.fontFamily = state.fontFamily;
+          preview.style.fontWeight = String(state.fontWeight);
+          preview.style.fontSize = styles.fontSizeCss;
+          preview.style.letterSpacing = `${state.letterSpacing}em`;
+          preview.style.lineHeight = String(state.lineHeight);
+          preview.style.textAlign = state.textAlign;
+          preview.style.fontStyle = state.italic ? 'italic' : 'normal';
+          preview.style.textDecoration = state.underline ? 'underline' : 'none';
+          preview.style.writingMode = state.verticalMode ? 'vertical-rl' : 'horizontal-tb';
+          preview.style.whiteSpace = state.keepLinebreaks ? 'pre' : 'pre-wrap';
+          preview.style.color = state.textColorEnabled ? hexToRgba(state.textColor, state.textOpacity) : 'transparent';
+          preview.style.textShadow = styles.textShadow;
+          preview.style.filter = styles.textFilter;
+        }
+
+        const offsetXInput = el('offset-x');
+        const offsetYInput = el('offset-y');
+        if (offsetXInput && document.activeElement !== offsetXInput) offsetXInput.value = String(renderedX);
+        if (offsetYInput && document.activeElement !== offsetYInput) offsetYInput.value = String(renderedY);
+
+        setText('text-color-hex', state.textColor);
+        const isScaled = state.responsiveClamp && Math.abs(scaleFactor - 1) >= 0.015;
+        setText('font-size-val', isScaled
+          ? `${state.fontSize}px (実表示 ${Math.round(styles.effectiveFontPx)}px)`
+          : `${state.fontSize}px`);
+        setText('text-opacity-val', state.textOpacity.toFixed(2));
+        setText('font-weight-val', String(state.fontWeight));
+        setText('bg-opacity-val', state.bgOpacity.toFixed(2));
+        setText('bg-dim-val', state.bgDim.toFixed(2));
+        setText('bg-image-opacity-val', state.bgImageOpacity.toFixed(2));
+        setText('bg-image-blur-val', `${state.bgImageBlur}px`);
+        setText('bleed-blur-val', `${state.bleedBlur.toFixed(1)}px`);
+        setText('bleed-opacity-val', state.bleedOpacity.toFixed(2));
+        setText('blur-amount-val', `${state.blurAmount.toFixed(1)}px`);
+        setText('ink-scale-val', String(state.inkScale));
+        setText('ink-freq-val', String(state.inkFreq));
+        setText('gooey-blur-val', state.gooeyBlur.toFixed(1));
+        setText('gooey-contrast-val', String(state.gooeyContrast));
+        setText('drop-x-val', `${state.dropX}px`);
+        setText('drop-y-val', `${state.dropY}px`);
+        setText('drop-blur-val', `${state.dropBlur}px`);
+        setText('drop-opacity-val', state.dropOpacity.toFixed(2));
+        setText('glow-blur-val', `${state.glowBlur}px`);
+        setText('letter-spacing-val', `${state.letterSpacing.toFixed(2)}em`);
+        setText('line-height-val', state.lineHeight.toFixed(2));
+        setText('offset-x-val', `${renderedX}px (${state.offsetXPct.toFixed(1)}%)`);
+        setText('offset-y-val', `${renderedY}px (${state.offsetYPct.toFixed(1)}%)`);
+        setText('base-width-val', `${Math.round(state.baseCanvasWidth)}px`);
+        setText('scale-ratio-val', `${Math.round(scaleFactor * 100)}%`);
+
+        setText('stage-pos-badge', (renderedX === 0 && renderedY === 0)
+          ? '位置: X 0px, Y 0px'
+          : `位置: X ${renderedX}px (${state.offsetXPct.toFixed(1)}%), Y ${renderedY}px (${state.offsetYPct.toFixed(1)}%)`);
+
+        updateViewportMetrics();
+        if (!skipSave) scheduleAutoSave();
+      }
+
+      function buildExportSvgString() {
+        const lines = (state.text || '').split('\n');
+        const canvasMetrics = applyCanvasDimensions();
+        const useStage = state.exportUseStageLayout && canvasMetrics.width > 40 && canvasMetrics.height > 40;
+        const scaleFactor = useStage ? getEffectiveScale(canvasMetrics.width) : 1;
+        const s = (useStage && state.responsiveClamp) ? scaleFactor : 1;
+        const fontSize = (useStage && state.responsiveClamp)
+          ? Math.max(10, Number((state.fontSize * scaleFactor).toFixed(2)))
+          : state.fontSize;
+
+        const lineHeightPx = fontSize * state.lineHeight;
+        const measureCanvas = document.createElement('canvas');
+        const ctx = measureCanvas.getContext('2d');
+        ctx.font = `${state.italic ? 'italic ' : ''}${state.fontWeight} ${fontSize}px ${state.fontFamily}`;
+
+        let textBlockW = 120;
+        let textBlockH = lineHeightPx;
+        if (state.verticalMode) {
+          const maxLen = Math.max(1, ...lines.map((l) => l.length));
+          const charStep = fontSize * (1 + state.letterSpacing);
+          textBlockW = lines.length * lineHeightPx;
+          textBlockH = maxLen * charStep;
+        } else {
+          lines.forEach((line) => {
+            const metrics = ctx.measureText(line || ' ');
+            const extraTracking = Math.max(0, (line.length - 1)) * (fontSize * state.letterSpacing);
+            textBlockW = Math.max(textBlockW, metrics.width + extraTracking);
+          });
+          textBlockH = lines.length * lineHeightPx;
+        }
+
+        const padX = Math.max(48, Math.ceil(fontSize * 0.9));
+        const padY = Math.max(48, Math.ceil(fontSize * 0.8));
+        const width = useStage ? Math.round(canvasMetrics.width) : Math.ceil(textBlockW + padX * 2);
+        const height = useStage ? Math.round(canvasMetrics.height) : Math.ceil(textBlockH + padY * 2);
+
+        const { renderedX, renderedY } = getEffectiveOffsets(canvasMetrics.width, canvasMetrics.height);
+        const shiftX = useStage ? renderedX : 0;
+        const shiftY = useStage ? renderedY : 0;
+
+        let tspans = '';
+        let anchor = state.textAlign === 'left' ? 'start' : state.textAlign === 'right' ? 'end' : 'middle';
+
+        if (state.verticalMode) {
+          const charStep = fontSize * (1 + state.letterSpacing);
+          anchor = 'middle';
+          const blockRightX = width / 2 + textBlockW / 2 + shiftX;
+          const startY = (height - textBlockH) / 2 + fontSize * 0.85 + shiftY;
+          tspans = lines.map((line, colIdx) => {
+            const colX = blockRightX - lineHeightPx * 0.5 - colIdx * lineHeightPx;
+            const chars = Array.from(line || ' ');
+            return chars.map((ch, rowIdx) =>
+              `<tspan x="${colX.toFixed(1)}" y="${(startY + rowIdx * charStep).toFixed(1)}">${escapeXml(ch)}</tspan>`
+            ).join('');
+          }).join('');
+        } else {
+          const centerX = width / 2 + shiftX;
+          const textX = state.textAlign === 'left'
+            ? centerX - textBlockW / 2
+            : state.textAlign === 'right'
+              ? centerX + textBlockW / 2
+              : centerX;
+          const startY = (height - textBlockH) / 2 + fontSize * 0.85 + shiftY;
+          tspans = lines.map((line, i) =>
+            `<tspan x="${textX.toFixed(1)}" y="${(startY + i * lineHeightPx).toFixed(1)}">${escapeXml(line || ' ')}</tspan>`
+          ).join('');
+        }
+
+        const defs = [];
+        const activeFamilyName = state.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+        const encodedActive = encodeURIComponent(activeFamilyName).replace(/%20/g, '+');
+        const fontHref = loadedGoogleFontUrls.get(activeFamilyName.toLowerCase())
+          || `https://fonts.googleapis.com/css2?family=${encodedActive}:wght@400;500;700;900&display=swap`;
+        defs.push(`<style>@import url("${escapeXml(fontHref)}");</style>`);
+
+        if (state.bgImageDataUrl && state.bgImageBlur > 0) {
+          defs.push(`<filter id="filter-bg-blur" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur in="SourceGraphic" stdDeviation="${(state.bgImageBlur * s).toFixed(2)}"/></filter>`);
+        }
+        if (state.bgImageDataUrl && state.bgImageFit === 'repeat') {
+          const tilePx = Math.max(40, Math.round(240 * s));
+          defs.push(`<pattern id="pattern-bg-img" patternUnits="userSpaceOnUse" width="${tilePx}" height="${tilePx}"><image href="${state.bgImageDataUrl}" width="${tilePx}" height="${tilePx}" preserveAspectRatio="xMidYMid slice"/></pattern>`);
+        }
+
+        const filterPrimitives = [];
+        let currentIn = 'SourceGraphic';
+
+        if (state.inkEnabled && state.inkScale > 0) {
+          const freq = (state.inkFreq / Math.max(0.15, s)).toFixed(4);
+          const scale = (state.inkScale * s).toFixed(2);
+          filterPrimitives.push(
+            `<feTurbulence type="fractalNoise" baseFrequency="${freq}" numOctaves="3" seed="7" result="inkNoise"/>`,
+            `<feDisplacementMap in="${currentIn}" in2="inkNoise" scale="${scale}" xChannelSelector="R" yChannelSelector="G" result="inked"/>`
+          );
+          currentIn = 'inked';
+        }
+
+        if (state.gooeyEnabled && state.gooeyBlur > 0) {
+          const gain = state.gooeyContrast;
+          const offset = (-0.44 * gain).toFixed(2);
+          filterPrimitives.push(
+            `<feGaussianBlur in="${currentIn}" stdDeviation="${(state.gooeyBlur * s).toFixed(2)}" result="gooBlur"/>`,
+            `<feColorMatrix in="gooBlur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${gain} ${offset}" result="gooed"/>`
+          );
+          currentIn = 'gooed';
+        }
+
+        if (state.blurEnabled && state.blurAmount > 0) {
+          filterPrimitives.push(
+            `<feGaussianBlur in="${currentIn}" stdDeviation="${(state.blurAmount * s).toFixed(2)}" result="blurred"/>`
+          );
+          currentIn = 'blurred';
+        }
+
+        const baseGlyph = currentIn;
+        const shadowLayers = [];
+
+        if (state.bleedEnabled && state.bleedOpacity > 0) {
+          const bleedStd = Math.max(0.5, (state.bleedBlur * s) * 0.9);
+          filterPrimitives.push(
+            `<feGaussianBlur in="${baseGlyph}" stdDeviation="${bleedStd.toFixed(2)}" result="bleedBlur"/>`,
+            `<feFlood flood-color="${state.shadowColor}" flood-opacity="${state.bleedOpacity}" result="bleedColor"/>`,
+            `<feComposite in="bleedColor" in2="bleedBlur" operator="in" result="bleedLayer"/>`
+          );
+          shadowLayers.push('bleedLayer');
+        }
+
+        if (state.glowEnabled) {
+          const glowStd = Math.max(1, (state.glowBlur * s) * 0.85);
+          filterPrimitives.push(
+            `<feGaussianBlur in="${baseGlyph}" stdDeviation="${glowStd.toFixed(2)}" result="glowBlur"/>`,
+            `<feFlood flood-color="${state.glowColor}" flood-opacity="0.85" result="glowColor"/>`,
+            `<feComposite in="glowColor" in2="glowBlur" operator="in" result="glowLayer"/>`
+          );
+          shadowLayers.push('glowLayer');
+        }
+
+        if (state.dropEnabled) {
+          const dx = (state.dropX * s).toFixed(2);
+          const dy = (state.dropY * s).toFixed(2);
+          const dStd = Math.max(0.5, (state.dropBlur * s) * 0.5);
+          filterPrimitives.push(
+            `<feOffset in="${baseGlyph}" dx="${dx}" dy="${dy}" result="dropOffset"/>`,
+            `<feGaussianBlur in="dropOffset" stdDeviation="${dStd.toFixed(2)}" result="dropBlur"/>`,
+            `<feFlood flood-color="${state.shadowColor}" flood-opacity="${state.dropOpacity}" result="dropColor"/>`,
+            `<feComposite in="dropColor" in2="dropBlur" operator="in" result="dropLayer"/>`
+          );
+          shadowLayers.push('dropLayer');
+        }
+
+        if (shadowLayers.length > 0) {
+          const mergeInputs = [...shadowLayers, baseGlyph].map((layer) => `<feMergeNode in="${layer}"/>`).join('');
+          filterPrimitives.push(`<feMerge result="finalOut">${mergeInputs}</feMerge>`);
+        }
+
+        if (filterPrimitives.length > 0) {
+          defs.push(
+            `<filter id="filter-combined" x="-45%" y="-45%" width="190%" height="190%" color-interpolation-filters="sRGB">${filterPrimitives.join('')}</filter>`
+          );
+        }
+
+        const bgRect = state.bgEnabled
+          ? `<rect width="100%" height="100%" fill="${state.bgColor}" fill-opacity="${state.bgOpacity}"/>`
+          : '';
+
+        let bgImageTag = '';
+        if (state.bgImageDataUrl) {
+          const blurAttr = state.bgImageBlur > 0 ? ' filter="url(#filter-bg-blur)"' : '';
+          if (state.bgImageFit === 'repeat') {
+            bgImageTag = `<rect width="100%" height="100%" fill="url(#pattern-bg-img)" opacity="${state.bgImageOpacity}"${blurAttr}/>`;
+          } else {
+            const par = canvasMetrics.isAspectLocked
+              ? 'none'
+              : (state.bgImageFit === 'contain' ? 'xMidYMid meet' : 'xMidYMid slice');
+            bgImageTag = `<image href="${state.bgImageDataUrl}" width="${width}" height="${height}" preserveAspectRatio="${par}" opacity="${state.bgImageOpacity}"${blurAttr}/>`;
+          }
+        }
+
+        const bgDimRect = state.bgDim > 0
+          ? `<rect width="100%" height="100%" fill="#020617" fill-opacity="${state.bgDim}"/>`
+          : '';
+
+        const fill = state.textColorEnabled ? state.textColor : 'none';
+        const fontStyle = state.italic ? 'italic' : 'normal';
+        const textDecoration = state.underline ? 'underline' : 'none';
+        const letterSpacingPx = fontSize * state.letterSpacing;
+        const textFilterAttr = filterPrimitives.length > 0 ? ' filter="url(#filter-combined)"' : '';
+
+        const content = `<text${textFilterAttr} fill="${fill}" fill-opacity="${state.textOpacity}" font-family="${escapeXml(state.fontFamily)}" font-size="${fontSize}" font-weight="${state.fontWeight}" font-style="${fontStyle}" text-decoration="${textDecoration}" text-anchor="${anchor}" letter-spacing="${letterSpacingPx.toFixed(2)}">${tspans}</text>`;
+
+        return {
+          width,
+          height,
+          svg: `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${defs.join('')}</defs>${bgRect}${bgImageTag}${bgDimRect}${content}</svg>`,
+        };
+      }
+
+      function downloadBlob(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function buildCodeOutput() {
+        const styles = computeVisualStyles(1);
+        const gain = state.gooeyContrast;
+        const offset = (-0.44 * gain).toFixed(2);
+        const hasMove = Math.abs(state.offsetXPct) >= 0.05 || Math.abs(state.offsetYPct) >= 0.05 || Math.round(state.offsetX) !== 0 || Math.round(state.offsetY) !== 0;
+
+        const activeFamilyName = state.fontFamily.split(',')[0].replace(/['"]/g, '').trim();
+        const encodedActive = encodeURIComponent(activeFamilyName).replace(/%20/g, '+');
+        const fontHref = loadedGoogleFontUrls.get(activeFamilyName.toLowerCase())
+          || `https://fonts.googleapis.com/css2?family=${encodedActive}:wght@400;700;900&display=swap`;
+
+        const baseW = Math.max(320, Math.round(state.baseCanvasWidth || 1200));
+        const cqwVal = ((state.fontSize / baseW) * 100).toFixed(2);
+        const minPx = Math.max(12, Math.round(state.fontSize * 0.2));
+        const exportedFontSize = state.responsiveClamp
+          ? `clamp(${minPx}px, ${cqwVal}cqw, ${state.fontSize}px)`
+          : `${state.fontSize}px`;
+
+        const aspectLine = (state.bgResponsiveAspect && state.bgNaturalWidth > 0 && state.bgNaturalHeight > 0)
+          ? `\n  width: 100%;\n  aspect-ratio: ${state.bgNaturalWidth} / ${state.bgNaturalHeight};`
+          : '';
+
+        const positionLines = state.responsiveClamp
+          ? (hasMove
+            ? `\n  position: absolute;\n  left: ${(50 + state.offsetXPct).toFixed(2)}%;\n  top: ${(50 + state.offsetYPct).toFixed(2)}%;\n  transform: translate(-50%, -50%);`
+            : '')
+          : (hasMove
+            ? `\n  transform: translate(${Math.round(state.offsetX)}px, ${Math.round(state.offsetY)}px);`
+            : '');
+
+        return `/* HTMLの<head>内に配置するGoogle Fonts読み込みタグ */
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="${fontHref}" rel="stylesheet">
+
+.bleed-stage {
+  position: relative;
+  container-type: inline-size;${aspectLine}
+  background-color: ${state.bgEnabled ? hexToRgba(state.bgColor, state.bgOpacity) : 'transparent'};${state.bgImageDataUrl ? `\n  /* 背景画像レイヤー (opacity: ${state.bgImageOpacity.toFixed(2)}, fit: ${state.bgImageFit}) */` : ''}
+}
+
+.bleed-text-wrapper {
+  filter: ${styles.wrapperFilter};${positionLines}
+}
+
+.bleed-text {
+  font-family: ${state.fontFamily};
+  font-weight: ${state.fontWeight};
+  font-size: ${exportedFontSize};
+  line-height: ${state.lineHeight};
+  letter-spacing: ${state.letterSpacing}em;
+  text-align: ${state.textAlign};
+  font-style: ${state.italic ? 'italic' : 'normal'};
+  text-decoration: ${state.underline ? 'underline' : 'none'};
+  writing-mode: ${state.verticalMode ? 'vertical-rl' : 'horizontal-tb'};
+  white-space: ${state.keepLinebreaks ? 'pre' : 'pre-wrap'};
+  color: ${state.textColorEnabled ? hexToRgba(state.textColor, state.textOpacity) : 'transparent'};
+  text-shadow: ${styles.textShadow};
+  filter: ${styles.textFilter};
+}
+
+/* HTML内に配置するSVGフィルター定義 */
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <defs>
+    <filter id="filter-gooey" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="${state.gooeyBlur}" result="blur" />
+      <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 ${gain} ${offset}" />
+    </filter>
+    <filter id="filter-ink" x="-25%" y="-25%" width="150%" height="150%">
+      <feTurbulence type="fractalNoise" baseFrequency="${state.inkFreq}" numOctaves="3" seed="7" result="noise" />
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="${state.inkScale}" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </defs>
+</svg>`;
+      }
+
+      const bindValue = (id, key, parse = (v) => v) => {
+        const node = el(id);
+        if (!node) return;
+        node.addEventListener('input', () => {
+          state[key] = parse(node.value);
+          render();
+        });
+      };
+
+      const bindCheck = (id, key) => {
+        const node = el(id);
+        if (!node) return;
+        node.addEventListener('change', () => {
+          state[key] = node.checked;
+          render();
+        });
+      };
+
+      bindValue('quick-text-input', 'text');
+      bindValue('font-family', 'fontFamily');
+      bindValue('font-size', 'fontSize', Number);
+      bindValue('font-weight', 'fontWeight', Number);
+      bindCheck('text-color-enabled', 'textColorEnabled');
+      bindValue('text-color', 'textColor');
+      bindValue('text-opacity', 'textOpacity', Number);
+      bindValue('shadow-color', 'shadowColor');
+      bindCheck('bg-enabled', 'bgEnabled');
+      bindValue('bg-color', 'bgColor');
+      bindValue('bg-opacity', 'bgOpacity', Number);
+      bindValue('bg-dim', 'bgDim', Number);
+      bindValue('bg-image-fit', 'bgImageFit');
+      bindCheck('bg-responsive-aspect', 'bgResponsiveAspect');
+      bindValue('bg-image-opacity', 'bgImageOpacity', Number);
+      bindValue('bg-image-blur', 'bgImageBlur', Number);
+
+      bindCheck('bleed-enabled', 'bleedEnabled');
+      bindValue('bleed-blur', 'bleedBlur', Number);
+      bindValue('bleed-opacity', 'bleedOpacity', Number);
+      bindCheck('blur-enabled', 'blurEnabled');
+      bindValue('blur-amount', 'blurAmount', Number);
+      bindCheck('ink-enabled', 'inkEnabled');
+      bindValue('ink-scale', 'inkScale', Number);
+      bindValue('ink-freq', 'inkFreq', Number);
+
+      bindCheck('gooey-enabled', 'gooeyEnabled');
+      bindValue('gooey-blur', 'gooeyBlur', Number);
+      bindValue('gooey-contrast', 'gooeyContrast', Number);
+
+      bindCheck('drop-enabled', 'dropEnabled');
+      bindValue('drop-x', 'dropX', Number);
+      bindValue('drop-y', 'dropY', Number);
+      bindValue('drop-blur', 'dropBlur', Number);
+      bindValue('drop-opacity', 'dropOpacity', Number);
+      bindCheck('glow-enabled', 'glowEnabled');
+      bindValue('glow-color', 'glowColor');
+      bindValue('glow-blur', 'glowBlur', Number);
+
+      function bindOffsetSlider(id, axis) {
+        const node = el(id);
+        if (!node) return;
+        node.addEventListener('input', () => {
+          const val = Number(node.value);
+          if (!Number.isFinite(val)) return;
+          const size = getCurrentCanvasSize();
+          if (axis === 'x') {
+            state.offsetX = val;
+            if (size.width > 0) state.offsetXPct = Number(((val / size.width) * 100).toFixed(3));
+          } else {
+            state.offsetY = val;
+            if (size.height > 0) state.offsetYPct = Number(((val / size.height) * 100).toFixed(3));
+          }
+          render();
+        });
+      }
+
+      bindOffsetSlider('offset-x', 'x');
+      bindOffsetSlider('offset-y', 'y');
+
+      bindCheck('export-use-stage', 'exportUseStageLayout');
+      bindValue('letter-spacing', 'letterSpacing', Number);
+      bindValue('line-height', 'lineHeight', Number);
+      bindCheck('font-italic', 'italic');
+      bindCheck('text-underline', 'underline');
+      bindCheck('vertical-mode', 'verticalMode');
+
+      el('responsive-clamp')?.addEventListener('change', () => {
+        const nextChecked = Boolean(el('responsive-clamp')?.checked);
+        const { width: cw, height: ch } = getCurrentCanvasSize();
+        if (nextChecked) {
+          if (state.baseCanvasWidth <= 0 && cw > 0) state.baseCanvasWidth = cw;
+          if (cw > 0) state.offsetXPct = Number(((state.offsetX / cw) * 100).toFixed(3));
+          if (ch > 0) state.offsetYPct = Number(((state.offsetY / ch) * 100).toFixed(3));
+        } else {
+          const { renderedX, renderedY } = getEffectiveOffsets(cw, ch);
+          state.offsetX = renderedX;
+          state.offsetY = renderedY;
+        }
+        state.responsiveClamp = nextChecked;
+        render();
+      });
+
+      el('btn-set-base-width')?.addEventListener('click', () => {
+        const { width: cw } = getCurrentCanvasSize();
+        if (cw > 0) {
+          state.baseCanvasWidth = cw;
+          render();
+          showToast(`現在の枠幅 (${cw}px) を100%基準に設定しました`);
+        }
+      });
+
+      bindCheck('keep-linebreaks', 'keepLinebreaks');
+
+      el('btn-load-gfont')?.addEventListener('click', () => {
+        loadGoogleFont(el('gfont-input')?.value, { selectAfterLoad: true, silent: false });
+      });
+
+      el('gfont-input')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadGoogleFont(el('gfont-input')?.value, { selectAfterLoad: true, silent: false });
+        }
+      });
+
+      document.querySelectorAll('.gfont-chip-btn').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const fontName = chip.dataset.gfont;
+          if (!fontName) return;
+          setInputValue('gfont-input', fontName);
+          loadGoogleFont(fontName, { selectAfterLoad: true, silent: false });
+        });
+      });
+
+      function loadBackgroundImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('画像ファイルを選択してください');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+          if (!dataUrl) return;
+          const probe = new Image();
+          probe.onload = () => {
+            state.bgImageDataUrl = dataUrl;
+            state.bgImageName = file.name || '読み込み画像';
+            state.bgNaturalWidth = probe.naturalWidth || 0;
+            state.bgNaturalHeight = probe.naturalHeight || 0;
+            const metrics = applyCanvasDimensions();
+            if (metrics.width > 0) state.baseCanvasWidth = metrics.width;
+            render();
+            showToast(`背景画像「${state.bgImageName}」(${state.bgNaturalWidth}×${state.bgNaturalHeight}) を読み込みました`);
+          };
+          probe.onerror = () => showToast('画像サイズの解析に失敗しました');
+          probe.src = dataUrl;
+        };
+        reader.onerror = () => showToast('背景画像の読み込みに失敗しました');
+        reader.readAsDataURL(file);
+      }
+
+      el('bg-image-file')?.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (file) loadBackgroundImageFile(file);
+      });
+
+      el('btn-clear-bg-image')?.addEventListener('click', () => {
+        state.bgImageDataUrl = '';
+        state.bgImageName = '';
+        state.bgNaturalWidth = 0;
+        state.bgNaturalHeight = 0;
+        setInputValue('bg-image-file', '');
+        render();
+        showToast('背景画像を解除しました');
+      });
+
+      const previewStage = el('preview-stage');
+      if (previewStage) {
+        previewStage.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          previewStage.classList.add('drag-over-stage');
+        });
+        previewStage.addEventListener('dragleave', () => previewStage.classList.remove('drag-over-stage'));
+        previewStage.addEventListener('drop', (e) => {
+          e.preventDefault();
+          previewStage.classList.remove('drag-over-stage');
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) loadBackgroundImageFile(file);
+        });
+      }
+
+      const previewWrapper = el('preview-wrapper');
+      const dragState = {
+        active: false,
+        pointerId: null,
+        startClientX: 0,
+        startClientY: 0,
+        startRenderedX: 0,
+        startRenderedY: 0,
+      };
+
+      previewWrapper?.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const { renderedX, renderedY } = getEffectiveOffsets();
+        dragState.active = true;
+        dragState.pointerId = e.pointerId;
+        dragState.startClientX = e.clientX;
+        dragState.startClientY = e.clientY;
+        dragState.startRenderedX = renderedX;
+        dragState.startRenderedY = renderedY;
+        previewWrapper.classList.add('is-dragging');
+        if (previewWrapper.setPointerCapture) previewWrapper.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+
+      previewWrapper?.addEventListener('pointermove', (e) => {
+        if (!dragState.active || e.pointerId !== dragState.pointerId) return;
+        const dx = e.clientX - dragState.startClientX;
+        const dy = e.clientY - dragState.startClientY;
+        const { width: cw, height: ch } = getCurrentCanvasSize();
+        const maxX = Math.max(800, Math.round(cw * 0.95));
+        const maxY = Math.max(800, Math.round(ch * 0.95));
+        const nextX = Math.max(-maxX, Math.min(maxX, Math.round(dragState.startRenderedX + dx)));
+        const nextY = Math.max(-maxY, Math.min(maxY, Math.round(dragState.startRenderedY + dy)));
+        state.offsetX = nextX;
+        state.offsetY = nextY;
+        if (cw > 0) state.offsetXPct = Number(((nextX / cw) * 100).toFixed(3));
+        if (ch > 0) state.offsetYPct = Number(((nextY / ch) * 100).toFixed(3));
+        setInputValue('offset-x', nextX);
+        setInputValue('offset-y', nextY);
+        render();
+      });
+
+      function endTextDrag(e) {
+        if (!dragState.active) return;
+        if (e && dragState.pointerId !== null && e.pointerId !== dragState.pointerId) return;
+        if (previewWrapper?.releasePointerCapture && dragState.pointerId !== null) {
+          try { previewWrapper.releasePointerCapture(dragState.pointerId); } catch (_) {}
+        }
+        dragState.active = false;
+        dragState.pointerId = null;
+        previewWrapper?.classList.remove('is-dragging');
+      }
+
+      previewWrapper?.addEventListener('pointerup', endTextDrag);
+      previewWrapper?.addEventListener('pointercancel', endTextDrag);
+
+      function resetTextPosition() {
+        state.offsetX = 0;
+        state.offsetY = 0;
+        state.offsetXPct = 0;
+        state.offsetYPct = 0;
+        setInputValue('offset-x', 0);
+        setInputValue('offset-y', 0);
+        render();
+        showToast('文字の位置を中央に戻しました');
+      }
+
+      el('btn-reset-pos-top')?.addEventListener('click', resetTextPosition);
+      el('btn-reset-pos-panel')?.addEventListener('click', resetTextPosition);
+
+      el('btn-bg-white')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#ffffff'; syncInputsFromState(); render(); });
+      el('btn-bg-paper')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#f8f6f2'; syncInputsFromState(); render(); });
+      el('btn-bg-dark')?.addEventListener('click', () => { state.bgEnabled = true; state.bgColor = '#0f172a'; syncInputsFromState(); render(); });
+
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetId = btn.dataset.tab;
+          document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+          el(targetId)?.classList.remove('hidden');
+
+          document.querySelectorAll('.tab-btn').forEach((b) => {
+            const active = b === btn;
+            b.classList.toggle('tab-btn-active', active);
+            b.classList.toggle('neu-tab-active', active);
+          });
+        });
+      });
+
+      function applyThemeMode(mode) {
+        const isDark = mode === 'dark';
+        state.themeMode = isDark ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', isDark);
+        setText('theme-icon', isDark ? '☀️' : '🌙');
+        setText('theme-label', isDark ? 'ライト' : 'ナイト');
+      }
+
+      el('btn-toggle-theme')?.addEventListener('click', () => {
+        applyThemeMode(state.themeMode === 'dark' ? 'light' : 'dark');
+        scheduleAutoSave();
+      });
+
+      document.querySelectorAll('.align-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.textAlign = btn.dataset.align;
+          syncInputsFromState();
+          render();
+        });
+      });
+
+      const presets = {
+        ink: {
+          bleedEnabled: true, bleedBlur: 2, bleedOpacity: 0.45,
+          inkEnabled: true, inkScale: 4, inkFreq: 0.04,
+          gooeyEnabled: true, gooeyBlur: 1.4, gooeyContrast: 20,
+          glowEnabled: false, blurEnabled: false, dropEnabled: false,
+          bgEnabled: true, bgColor: '#f8f6f2', textColor: '#1e293b', shadowColor: '#1e293b',
+        },
+        round: {
+          bleedEnabled: false, inkEnabled: false,
+          gooeyEnabled: true, gooeyBlur: 4.2, gooeyContrast: 28,
+          glowEnabled: false, blurEnabled: false,
+          dropEnabled: true, dropX: 3, dropY: 4, dropBlur: 8, dropOpacity: 0.25,
+        },
+        neon: {
+          bleedEnabled: true, bleedBlur: 4, bleedOpacity: 0.5,
+          inkEnabled: false, gooeyEnabled: false, blurEnabled: false, dropEnabled: false,
+          glowEnabled: true, glowColor: '#38bdf8', glowBlur: 18,
+          bgEnabled: true, bgColor: '#0f172a', textColor: '#e0f2fe', shadowColor: '#38bdf8',
+        },
+        soft: {
+          bleedEnabled: true, bleedBlur: 6, bleedOpacity: 0.5,
+          blurEnabled: true, blurAmount: 0.8,
+          inkEnabled: false, gooeyEnabled: true, gooeyBlur: 2, gooeyContrast: 16,
+          glowEnabled: false, dropEnabled: false,
+        },
+      };
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const preset = presets[btn.dataset.preset];
+          if (!preset) return;
+          Object.assign(state, preset);
+          syncInputsFromState();
+          render();
+          showToast(`プリセット「${btn.textContent.trim()}」を適用しました`);
+        });
+      });
+
+      el('btn-export-svg')?.addEventListener('click', () => {
+        const { svg } = buildExportSvgString();
+        downloadBlob(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), 'bleed-text-v01.svg');
+        showToast('SVGを書き出しました');
+      });
+
+      el('btn-export-png')?.addEventListener('click', () => {
+        const { svg, width, height } = buildExportSvgString();
+        const scale = Math.max(2, Math.min(4, Math.ceil(1920 / Math.max(1, width))));
+        const img = new Image();
+        const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = width * scale;
+          canvas.height = height * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.scale(scale, scale);
+          ctx.drawImage(img, 0, 0, width, height);
+          URL.revokeObjectURL(url);
+          canvas.toBlob((pngBlob) => {
+            if (pngBlob) downloadBlob(pngBlob, 'bleed-text-v01-2x.png');
+            showToast('PNGを書き出しました');
+          }, 'image/png');
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          showToast('PNG書き出しに失敗しました');
+        };
+        img.src = url;
+      });
+
+      const codeModal = el('code-modal');
+      function setCodeModalOpen(open) {
+        if (!codeModal) return;
+        if (open) {
+          setText('code-output', buildCodeOutput());
+          codeModal.classList.remove('hidden');
+          codeModal.classList.add('flex');
+        } else {
+          codeModal.classList.add('hidden');
+          codeModal.classList.remove('flex');
+        }
+      }
+
+      el('btn-open-code')?.addEventListener('click', () => setCodeModalOpen(true));
+      el('btn-close-modal')?.addEventListener('click', () => setCodeModalOpen(false));
+      codeModal?.addEventListener('click', (e) => {
+        if (e.target === codeModal) setCodeModalOpen(false);
+      });
+
+      el('btn-copy-code')?.addEventListener('click', () => {
+        const text = el('code-output')?.textContent || '';
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        textarea.style.pointerEvents = 'none';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          const ok = document.execCommand('copy');
+          if (ok) {
+            setText('btn-copy-code', 'コピー済!');
+            showToast('コードをコピーしました');
+            setTimeout(() => { setText('btn-copy-code', 'コピー'); }, 1200);
+          } else {
+            showToast('コピーに失敗しました');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('コピーに失敗しました');
+        } finally {
+          document.body.removeChild(textarea);
+        }
+      });
+
+      el('btn-cookie-save')?.addEventListener('click', () => saveStateToCookie(true));
+
+      el('btn-cookie-reset')?.addEventListener('click', () => {
+        clearTimeout(autoSaveTimer);
+        clearSavedCookie(COOKIE_NAME);
+        document.querySelectorAll('#font-family option[data-custom-gfont="true"]').forEach((opt) => opt.remove());
+        setInputValue('gfont-input', '');
+        setText('gfont-status', 'フォント名 / URL対応');
+        Object.assign(state, defaultState, {
+          bgImageDataUrl: '',
+          bgImageName: '',
+          bgNaturalWidth: 0,
+          bgNaturalHeight: 0,
+          baseCanvasWidth: 0,
+        });
+        setInputValue('bg-image-file', '');
+        isAppInitialized = false;
+        syncInputsFromState();
+        render();
+        isAppInitialized = true;
+        updateCookieStatus('未保存 (初期化済)');
+        showToast('Cookieを削除し、初期設定に戻しました');
+      });
+
+      let resizeRafId = null;
+      function handleViewportResize() {
+        if (resizeRafId) cancelAnimationFrame(resizeRafId);
+        resizeRafId = requestAnimationFrame(() => render({ skipSave: true }));
+      }
+
+      window.addEventListener('resize', handleViewportResize);
+      if (typeof ResizeObserver !== 'undefined' && previewStage) {
+        const ro = new ResizeObserver(() => handleViewportResize());
+        ro.observe(previewStage);
+      }
+
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      state.themeMode = prefersDark ? 'dark' : 'light';
+      const restored = loadStateFromCookie();
+      applyThemeMode(state.themeMode);
+      restoreCustomFontsFromState();
+      syncInputsFromState();
+      render({ skipSave: true });
+      isAppInitialized = true;
+      if (restored) showToast('保存済みの設定を復元しました');
+    })();
+  </script>
+</body>
+</html>
